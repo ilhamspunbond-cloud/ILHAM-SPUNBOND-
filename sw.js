@@ -1,5 +1,5 @@
 const CACHE = 'ilham-master-v3';
-const ASSETS = ['./', './index.html', './script.js', './ai-knowledge.js', './manifest.json', './logo.png', './logo-192.png', './logo-512.png'];
+const ASSETS = ['./', './index.html', './script.js', './ai-knowledge.js', './affiliate.js', './manifest.json', './logo.png', './logo-192.png', './logo-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

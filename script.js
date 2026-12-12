@@ -38,6 +38,8 @@ let pdfPassword = "ilham123";
 let ownerWaNumber = "6289630539563";
 let extraColorPrice = 400;
 let currentAdminEventDiscount = 0;
+let affiliateCommissionPercent = 10;   // komisi afiliasi (%), bisa diubah di panel admin
+let affiliateVoucherValue = 30000;     // nilai voucher per transaksi (Rp), bisa diubah di panel admin
 
 let brandLogoUrl = "";
 let customStampUrl = "";
@@ -137,6 +139,8 @@ try {
     if(localStorage.getItem('ilham_extraColorPrice')) extraColorPrice = parseInt(localStorage.getItem('ilham_extraColorPrice')) || 400;
     if(localStorage.getItem('ilham_adminEventDiscount')) currentAdminEventDiscount = parseInt(localStorage.getItem('ilham_adminEventDiscount')) || 0;
     if(localStorage.getItem('ilham_originCityId')) originCityId = localStorage.getItem('ilham_originCityId');
+    if(localStorage.getItem('ilham_affPercent') !== null) affiliateCommissionPercent = parseFloat(localStorage.getItem('ilham_affPercent'));
+    if(localStorage.getItem('ilham_affVoucher') !== null) affiliateVoucherValue = parseInt(localStorage.getItem('ilham_affVoucher')) || 0;
     if(localStorage.getItem('ilham_storeName')) storeName = localStorage.getItem('ilham_storeName');
     if(localStorage.getItem('ilham_storeAddress')) storeAddress = localStorage.getItem('ilham_storeAddress');
     if(localStorage.getItem('ilham_storePhone')) storePhone = localStorage.getItem('ilham_storePhone');
@@ -166,7 +170,7 @@ async function saveToCloud() {
             const { doc, setDoc } = window.firebaseDeps;
             await setDoc(doc(window.firebaseDb, "config", "master"), {
                 bagModels, bankAccounts, bagColors, inkColors, dtfOptions,
-                extraColorPrice, currentAdminEventDiscount, originCityId, storeName, storeAddress,
+                extraColorPrice, currentAdminEventDiscount, affiliateCommissionPercent, affiliateVoucherValue, originCityId, storeName, storeAddress,
                 storePhone, storeEmail, pdfPassword, ownerWaNumber,
                 brandLogoUrl, customStampUrl, adminSignatureUrl,
                 knowledgeFaq: typeof knowledgeFaq !== 'undefined' ? knowledgeFaq : [],
@@ -212,6 +216,7 @@ window.onload = function() {
 
     loadCustomerProfileToOrder();
     renderCartItems();
+    if(typeof initAffiliate === 'function') initAffiliate();
 
     if('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW gagal didaftarkan:', err));
@@ -239,13 +244,15 @@ function submitOnboarding() {
     const name = document.getElementById('onboard-name').value.trim();
     const wa = document.getElementById('onboard-wa').value.trim();
     const address = document.getElementById('onboard-address').value.trim();
+    const store = (document.getElementById('onboard-store')?.value || '').trim();
     if(!name || !wa || !address) return alert("Harap isi Nama, No WhatsApp, dan Alamat dengan lengkap!");
 
-    customerProfile = { title, name, wa, address };
+    customerProfile = { title, name, wa, address, store, affCode: customerProfile.affCode, referredBy: customerProfile.referredBy };
     safeLocalStorageSet('ilham_customerProfile', JSON.stringify(customerProfile));
     document.getElementById('onboarding-modal').classList.add('hidden');
     updateUIWithProfile();
     loadCustomerProfileToOrder();
+    if(typeof affiliateAfterOnboarding === 'function') affiliateAfterOnboarding();
     if(typeof speakAiGreeting === 'function') speakAiGreeting();
 }
 
@@ -263,6 +270,7 @@ function openProfileModal() {
     document.getElementById('edit-name').value = customerProfile.name || "";
     document.getElementById('edit-wa').value = customerProfile.wa || "";
     document.getElementById('edit-address').value = customerProfile.address || "";
+    const editStore = document.getElementById('edit-store'); if(editStore) editStore.value = customerProfile.store || "";
     document.getElementById('profile-modal').classList.remove('hidden');
 }
 
@@ -273,11 +281,13 @@ function saveCustomerProfile() {
     customerProfile.name = document.getElementById('edit-name').value.trim();
     customerProfile.wa = document.getElementById('edit-wa').value.trim() || "";
     customerProfile.address = document.getElementById('edit-address').value.trim() || "";
+    customerProfile.store = (document.getElementById('edit-store')?.value || '').trim();
     if(!customerProfile.name || !customerProfile.wa) return alert("Nama dan No WhatsApp wajib diisi!");
     safeLocalStorageSet('ilham_customerProfile', JSON.stringify(customerProfile));
     closeProfileModal();
     updateUIWithProfile();
     loadCustomerProfileToOrder();
+    if(typeof affiliateAfterProfileSave === 'function') affiliateAfterProfileSave();
     alert("Profil berhasil diperbarui!");
 }
 
@@ -1283,28 +1293,41 @@ function getShippingRegion() {
     return jabodetabek.some(k => addr.includes(k)) ? 'jabodetabek' : 'luar';
 }
 
-async function updateCartTotals() {
+
+// Format tanggal tanpa jam (jam dibuang agar tidak menumpuk di invoice)
+function formatDateOnly(str) {
+    if(!str) return '';
+    return String(str).replace(/[,\s]*\d{1,2}[.:]\d{2}([.:]\d{2})?\s*(WIB|WITA|WIT)?\s*$/i, '').trim();
+}
+function todayDateOnly() {
+    return new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+// Satu sumber hitungan total (dipakai keranjang, invoice customer, dan simpan PO)
+function computeCartFinancials() {
     let totalQty = 0, grandSubtotal = 0, totalWeightGrams = 0;
-    
-    cartItems.forEach(item => { 
-        totalQty += item.qty; 
-        grandSubtotal += item.subtotal; 
-        
+    cartItems.forEach(item => {
+        totalQty += item.qty;
+        grandSubtotal += item.subtotal;
         const modelObj = bagModels.find(m => m.name === item.model);
         const sizeObj = modelObj?.sizes?.find(s => s.name === item.size);
-        const gramPerPcs = sizeObj?.weight || 40;
-        totalWeightGrams += (gramPerPcs * item.qty);
+        totalWeightGrams += ((sizeObj?.weight || 40) * item.qty);
     });
-
-    let qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
-    let eventDiscount = currentAdminEventDiscount || 0;
-    let totalDiscount = qtyDiscount + eventDiscount;
-    let grandSubtotalAfterDisc = grandSubtotal - totalDiscount;
-    
+    const qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
+    const eventDiscount = currentAdminEventDiscount || 0;
+    const totalDiscount = Math.min(qtyDiscount + eventDiscount, grandSubtotal);
+    const afterDisc = grandSubtotal - totalDiscount;
+    const rawVoucher = (typeof getVoucherDiscountForCart === 'function') ? getVoucherDiscountForCart() : 0;
+    const voucherDiscount = Math.max(0, Math.min(rawVoucher, afterDisc));
+    const netGoods = afterDisc - voucherDiscount;           // nilai barang setelah semua diskon (dasar komisi afiliasi)
     const region = getShippingRegion();
-    
-    let grandTotal = grandSubtotalAfterDisc + selectedShippingCost;
-    let dpVal = region === 'luar' ? grandTotal * 0.50 : 0;
+    const grandTotal = netGoods + selectedShippingCost;
+    const dpVal = region === 'luar' ? grandTotal * 0.50 : 0;
+    return { totalQty, grandSubtotal, totalWeightGrams, qtyDiscount, totalDiscount, voucherDiscount, netGoods, region, grandTotal, dpVal };
+}
+
+async function updateCartTotals() {
+    const { totalQty, totalWeightGrams, totalDiscount, voucherDiscount, region, grandTotal, dpVal } = computeCartFinancials();
 
     const totalQtyEl = document.getElementById('display-total-qty');
     if(totalQtyEl) totalQtyEl.textContent = totalQty.toLocaleString('id-ID') + " Pcs (" + totalWeightGrams + " gram)";
@@ -1315,6 +1338,14 @@ async function updateCartTotals() {
         if(discValEl) discValEl.textContent = "- Rp " + Math.round(totalDiscount).toLocaleString('id-ID');
     } else { 
         document.getElementById('discount-row')?.classList.add('hidden'); 
+    }
+
+    if(voucherDiscount > 0) {
+        document.getElementById('voucher-row')?.classList.remove('hidden');
+        const vEl = document.getElementById('display-voucher-val');
+        if(vEl) vEl.textContent = "- Rp " + Math.round(voucherDiscount).toLocaleString('id-ID');
+    } else {
+        document.getElementById('voucher-row')?.classList.add('hidden');
     }
 
     let ongkirRow = document.getElementById('cart-ongkir-row');
@@ -1347,6 +1378,7 @@ async function updateCartTotals() {
 function toggleAdminPanel() { 
     const adminView = document.getElementById('admin-view');
     if(adminView) adminView.classList.toggle('hidden'); 
+    if(adminView && !adminView.classList.contains('hidden') && typeof loadAffiliateAdmin === 'function') loadAffiliateAdmin();
 }
 
 function requestAdminLogin() {
@@ -1357,6 +1389,8 @@ function requestAdminLogin() {
             adminView.classList.remove('hidden');
             adminView.scrollIntoView({ behavior: 'smooth' });
             renderAdminPanel();
+            if(typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
+            if(typeof loadAffiliateAdmin === 'function') loadAffiliateAdmin();
         }
     } else if (pass !== null) {
         alert("Password salah, Bosku!");
@@ -1408,6 +1442,17 @@ function applyCloudData(data) {
         safeLocalStorageSet('ilham_adminEventDiscount', currentAdminEventDiscount);
     }
 
+    if(data.affiliateCommissionPercent !== undefined) {
+        affiliateCommissionPercent = Number(data.affiliateCommissionPercent) || 0;
+        safeLocalStorageSet('ilham_affPercent', affiliateCommissionPercent);
+    }
+    if(data.affiliateVoucherValue !== undefined) {
+        affiliateVoucherValue = parseInt(data.affiliateVoucherValue) || 0;
+        safeLocalStorageSet('ilham_affVoucher', affiliateVoucherValue);
+    }
+    if(typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
+    if(typeof renderAffiliateCard === 'function') renderAffiliateCard();
+
     if(data.originCityId !== undefined) {
         originCityId = data.originCityId;
         safeLocalStorageSet('ilham_originCityId', originCityId);
@@ -1437,12 +1482,7 @@ function applyCloudData(data) {
 // ==========================================
 async function downloadCustomerInvoicePDF() {
     if(cartItems.length === 0) return alert("Keranjang pesanan masih kosong!");
-    let totalQty = 0, grandSubtotal = 0;
-    cartItems.forEach(item => { totalQty += item.qty; grandSubtotal += item.subtotal; });
-    let qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
-    let totalDiscount = qtyDiscount + (currentAdminEventDiscount || 0);
-    let grandTotal = grandSubtotal - totalDiscount + selectedShippingCost;
-    const region = getShippingRegion();
+    const { totalQty, grandSubtotal, totalDiscount, voucherDiscount, grandTotal, region } = computeCartFinancials();
     const paymentTypeNote = region === 'jabodetabek' ? 'Wilayah Jabodetabek (Sistem COD / Bayar di Tempat)' : 'Di Luar Jabodetabek (Wajib DP 50% / Pelunasan)';
 
     const { jsPDF } = window.jspdf;
@@ -1460,14 +1500,14 @@ async function downloadCustomerInvoicePDF() {
     pdf.setTextColor(15, 23, 42); pdf.setFont("helvetica", "bold"); pdf.setFontSize(14);
     pdf.text(storeName.toUpperCase(), brandLogoUrl ? 50 : 15, 16);
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(8.5);
-    pdf.text("Alamat: " + storeAddress, brandLogoUrl ? 50 : 15, 23);
-    pdf.text("No. WA: " + storePhone + " | Email: " + storeEmail, brandLogoUrl ? 50 : 15, 28);
+    pdf.text(pdf.splitTextToSize("Alamat: " + storeAddress, 105), brandLogoUrl ? 50 : 15, 22);
+    pdf.text("No. WA: " + storePhone + " | Email: " + storeEmail, brandLogoUrl ? 50 : 15, 31);
 
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
     pdf.text("INVOICE TAGIHAN", 195, 16, {align: "right"});
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(8);
     pdf.text("No. Inv: INV-" + Math.floor(1000 + Math.random() * 9000), 195, 22, {align: "right"});
-    pdf.text("Tanggal: " + new Date().toLocaleString('id-ID'), 195, 27, {align: "right"});
+    pdf.text("Tanggal: " + todayDateOnly(), 195, 27, {align: "right"});
 
     pdf.setTextColor(15, 23, 42); pdf.setFont("helvetica", "bold"); pdf.setFontSize(10);
     pdf.text("INFORMASI PELANGGAN:", 15, 48);
@@ -1530,6 +1570,16 @@ async function downloadCustomerInvoicePDF() {
         pdf.setTextColor(10, 153, 100);
         pdf.text(`Total Diskon: - Rp ${Math.round(totalDiscount).toLocaleString('id-ID')}`, 130, startY);
         pdf.setTextColor(15, 23, 42);
+    }
+    if(voucherDiscount > 0) {
+        startY += 6;
+        pdf.setTextColor(10, 153, 100);
+        pdf.text(`Voucher Afiliasi: - Rp ${Math.round(voucherDiscount).toLocaleString('id-ID')}`, 130, startY);
+        pdf.setTextColor(15, 23, 42);
+    }
+    if(selectedShippingCost > 0) {
+        startY += 6;
+        pdf.text(`Ongkos Kirim (${selectedCourierName}): Rp ${selectedShippingCost.toLocaleString('id-ID')}`, 130, startY);
     }
     startY += 6;
     pdf.setFontSize(10);
@@ -1637,7 +1687,7 @@ function showOrderHistory() {
                 <div class="bg-slate-800 p-3 rounded-xl text-xs space-y-2 border border-slate-700">
                     <div class="flex justify-between items-center">
                         <span class="font-bold text-amber-400">${o.id} - ${o.name} (${o.wa})</span>
-                        <span class="text-[10px] text-slate-400">${o.date}</span>
+                        <span class="text-[10px] text-slate-400 text-right">${o.date}${o.refCode ? `<br><span class="text-amber-300">🤝 ${escapeHtml(o.refCode)} · komisi Rp ${Math.round(o.affiliateCommission || 0).toLocaleString('id-ID')}${o.affiliateCredited ? ' ✔' : ''}</span>` : ''}${o.voucherUsed > 0 ? `<br><span class="text-emerald-300">🎟️ voucher Rp ${Math.round(o.voucherUsed).toLocaleString('id-ID')}</span>` : ''}</span>
                     </div>
                     <div class="flex justify-between items-center text-[11px]">
                         <span>Total: <b class="text-emerald-400">${o.totalPrice}</b></span>
@@ -1737,6 +1787,14 @@ async function toggleOrderStatus(docId, currentStatus) {
     const newStatus = currentStatus === "LUNAS" ? "BELUM LUNAS" : "LUNAS";
     const { doc, setDoc } = window.firebaseDeps;
     await setDoc(doc(window.firebaseDb, "orders", docId), { status: newStatus }, { merge: true });
+    if(newStatus === "LUNAS" && typeof creditAffiliateForOrder === 'function') {
+        try {
+            const r = await creditAffiliateForOrder(docId);
+            if(r && (r.commission > 0 || r.voucher)) {
+                alert("✅ Lunas.\n" + (r.commission > 0 ? `Komisi Rp ${r.commission.toLocaleString('id-ID')} masuk ke afiliasi ${r.refCode}.\n` : "") + (r.voucher ? "Pembeli mendapat +1 voucher untuk PO berikutnya." : ""));
+            }
+        } catch(e) { console.error("Gagal kredit afiliasi:", e); alert("Status LUNAS tersimpan, tapi komisi/voucher gagal diproses. Cek koneksi lalu ubah status ulang."); }
+    }
 }
 
 async function toggleDpStatus(docId, currentStatus) {
@@ -1747,6 +1805,7 @@ async function toggleDpStatus(docId, currentStatus) {
 
 async function deletePoOrder(docId) {
     if(confirm("Yakin ingin menghapus pesanan PO ini?")) {
+        if(typeof reverseAffiliateForOrder === 'function') { try { await reverseAffiliateForOrder(docId); } catch(e) { console.error(e); } }
         const { doc, deleteDoc } = window.firebaseDeps;
         await deleteDoc(doc(window.firebaseDb, "orders", docId));
     }
@@ -1796,13 +1855,13 @@ async function downloadOwnerInvoicePDF(docId, silent = false) {
     pdf.setTextColor(15, 23, 42); pdf.setFont("helvetica", "bold"); pdf.setFontSize(14);
     pdf.text(storeName.toUpperCase() + " - NOTA & TAGIHAN", brandLogoUrl ? 50 : 15, 16);
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(8.5);
-    pdf.text("Alamat: " + storeAddress + " | No WA: " + storePhone, brandLogoUrl ? 50 : 15, 25);
+    pdf.text(pdf.splitTextToSize("Alamat: " + storeAddress + " | No WA: " + storePhone, 105), brandLogoUrl ? 50 : 15, 23);
 
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(9);
     pdf.text("NOTA PESANAN", 195, 16, {align: "right"});
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(8);
     pdf.text("No PO: " + o.id, 195, 22, {align: "right"});
-    pdf.text("Tanggal: " + o.date, 195, 27, {align: "right"});
+    pdf.text("Tanggal: " + formatDateOnly(o.date), 195, 27, {align: "right"});
 
     pdf.setTextColor(15, 23, 42); pdf.setFont("helvetica", "bold"); pdf.setFontSize(11);
     pdf.text(isLunas ? "NOTA PELUNASAN (LUNAS)" : (statusVal === "DP 50% LUNAS" ? "NOTA TAGIHAN (DP 50% DITERIMA)" : "NOTA TAGIHAN / PEMESANAN"), 15, 48);
@@ -1869,6 +1928,12 @@ async function downloadOwnerInvoicePDF(docId, silent = false) {
             pdf.addImage(customStampUrl, 'PNG', 110, startY - 12, 55, 26); 
             pdf.setGState(new pdf.GState({ opacity: 1.0 })); 
         } catch(e) {}
+    }
+
+    if(o.voucherUsed > 0) {
+        startY += 5;
+        pdf.setFont("helvetica", "normal"); pdf.setFontSize(8);
+        pdf.text(`(Sudah termasuk potongan voucher afiliasi: Rp ${Math.round(o.voucherUsed).toLocaleString('id-ID')})`, 115, startY);
     }
 
     if(o.items && o.items.length > 0) {
@@ -1951,15 +2016,19 @@ async function saveOrderAndSendWhatsApp() {
     let safeName = (customerProfile.name && customerProfile.name !== "undefined") ? customerProfile.name : "Rojak";
 
     const orderId = "PO-" + Math.floor(1000 + Math.random() * 9000);
-    let totalQty = 0, grandSubtotal = 0;
-    cartItems.forEach(item => { totalQty += item.qty; grandSubtotal += item.subtotal; });
-    const qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
-    const totalDiscount = qtyDiscount + (currentAdminEventDiscount || 0);
+    const F = computeCartFinancials();
+    const { totalQty, grandSubtotal, qtyDiscount, totalDiscount, voucherDiscount, netGoods, grandTotal, region, dpVal } = F;
     const grandSubtotalAfterDisc = grandSubtotal - totalDiscount;
-    const grandTotal = grandSubtotalAfterDisc + selectedShippingCost;
-    
-    const region = getShippingRegion();
-    const dpVal = region === 'luar' ? grandTotal * 0.50 : 0;
+    const affFields = (typeof affiliateOrderFields === 'function') ? affiliateOrderFields(netGoods, voucherDiscount) : {};
+
+    // Pakai voucher: dikurangi dulu (atomik) agar tidak terpakai ganda
+    if(voucherDiscount > 0) {
+        try { await consumeVoucher(); }
+        catch(e) {
+            console.error(e);
+            return alert("Voucher tidak bisa dipakai (sudah terpakai atau koneksi bermasalah). Hilangkan centang voucher lalu coba lagi.");
+        }
+    }
 
     const newOrder = {
         id: orderId, 
@@ -1973,7 +2042,8 @@ async function saveOrderAndSendWhatsApp() {
         courier: selectedCourierName,
         date: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' }),
         status: "BELUM LUNAS",
-        trackingNumber: ""
+        trackingNumber: "",
+        ...affFields
     };
 
     // Firestore membatasi 1 MB per dokumen: buang gambar HD bila terlalu besar
@@ -1990,6 +2060,7 @@ async function saveOrderAndSendWhatsApp() {
     } catch(e) {
         console.error("Gagal simpan pesanan ke Firebase:", e);
     }
+    if(!cloudSaved && voucherDiscount > 0) { try { await refundVoucher(); } catch(e) {} }
 
     try {
         let itemsDetailText = "";
@@ -2003,6 +2074,8 @@ async function saveOrderAndSendWhatsApp() {
 
         let waMessage = `Halo Owner *${storeName}*, saya *${safeTitle} ${safeName}* ingin memesan custom tas dengan rincian berikut:\n\n📦 *No PO:* ${orderId}\n👤 *Nama:* ${safeTitle} ${safeName} (${customerProfile.wa})\n📍 *Alamat Tujuan:* ${customerProfile.address}\n\n*Daftar Item Pesanan:*${itemsDetailText}\n\n📦 *Kurir (${selectedCourierName}):* Rp ${selectedShippingCost.toLocaleString('id-ID')}\n💰 *Total Keseluruhan (＋Ongkir):* *Rp ${Math.round(grandTotal).toLocaleString('id-ID')}*\n${paymentInstruction}\n\nMohon segera diproses ya bosku, terima kasih! 🙏`;
 
+        if(affFields.refCode) waMessage += `\n\n🤝 *Kode Referral:* ${affFields.refCode}`;
+        if(voucherDiscount > 0) waMessage += `\n🎟️ *Voucher dipakai:* Rp ${Math.round(voucherDiscount).toLocaleString('id-ID')}`;
         alert(cloudSaved
             ? "Pesanan tersimpan & diarahkan ke WhatsApp owner!"
             : "Pesanan belum tersimpan di server (koneksi/cloud bermasalah), tapi tetap diarahkan ke WhatsApp owner agar pesanan Anda terkirim.");

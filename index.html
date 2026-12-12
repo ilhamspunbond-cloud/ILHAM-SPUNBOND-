@@ -23,7 +23,7 @@
     <!-- Firebase SDK v10 -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCb7WE1y5x6mLYYy56L",
@@ -40,7 +40,7 @@
             const db = getFirestore(app);
 
             window.firebaseDb = db;
-            window.firebaseDeps = { doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy };
+            window.firebaseDeps = { doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy, increment, runTransaction };
 
             if(window.initCloudSync) {
                 window.initCloudSync();
@@ -84,6 +84,7 @@
                 <div class="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-2xl mx-auto flex items-center justify-center text-xl font-bold shadow-inner">🛍️</div>
                 <h2 class="text-lg font-extrabold text-slate-900">Selamat Datang di ILHAM SPUNBOND!</h2>
                 <p class="text-xs text-slate-500">Silakan lengkapi data diri Anda agar sistem & AI kami bisa melayani dengan personal.</p>
+                <div id="onboard-ref-note" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2"></div>
             </div>
 
             <div class="space-y-3 text-xs">
@@ -105,6 +106,11 @@
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Nama Lengkap</label>
                     <input type="text" id="onboard-name" placeholder="Cth: Budi Santoso" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 font-medium outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Nama Toko / Brand <span class="font-normal text-slate-400">(opsional)</span></label>
+                    <input type="text" id="onboard-store" placeholder="Cth: N Store" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 font-medium outline-none focus:ring-2 focus:ring-emerald-500">
+                    <p class="text-[10px] text-slate-400 mt-1">Dipakai untuk membuat kode afiliasi Anda (ajak teman, dapat komisi &amp; voucher).</p>
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Nomor WhatsApp (Bisa 08... atau +62...)</label>
@@ -139,6 +145,10 @@
                 <div>
                     <label class="block font-semibold text-slate-600 mb-1">Nama Lengkap</label>
                     <input type="text" id="edit-name" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 outline-none">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 mb-1">Nama Toko / Brand (opsional)</label>
+                    <input type="text" id="edit-store" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 outline-none">
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-600 mb-1">Nomor WhatsApp (Bisa 08... / +62...)</label>
@@ -200,6 +210,65 @@
                 <button type="button" onclick="askAiRecommendation()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-3.5 py-2.5 rounded-xl text-xs cursor-pointer flex-shrink-0">Kirim</button>
                 <button type="button" id="mic-btn" onclick="toggleVoiceInput()" class="bg-amber-500 hover:bg-amber-600 text-white font-semibold px-3 py-2.5 rounded-xl text-xs cursor-pointer flex-shrink-0" title="Ngomong pakai suara">🎤</button>
             </div>
+        </div>
+
+        <!-- 🤝 PROGRAM AFILIASI & REWARD -->
+        <div id="affiliate-card" class="bg-white p-4 rounded-2xl shadow-md border border-amber-200 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h3 class="text-xs font-bold text-amber-800 flex items-center gap-1.5"><span>🤝</span> Program Afiliasi &amp; Reward</h3>
+                <span class="text-[10px] bg-amber-100 text-amber-800 font-semibold px-2 py-0.5 rounded-full">Komisi <span id="aff-pct-text">10%</span></span>
+            </div>
+
+            <p class="text-[11px] text-slate-600 leading-relaxed">
+                Ajak <b>toko atau customer baru</b> membuat tas spunbond custom di ILHAM SPUNBOND memakai kode Anda.
+                Anda mendapat <b>komisi <span id="aff-pct-text-2">10%</span></b> dari setiap transaksi mereka, plus
+                <b>voucher <span id="aff-voucher-text">Rp 30.000</span></b> untuk PO berikutnya di setiap transaksi Anda yang lunas.
+            </p>
+
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center space-y-2">
+                <div class="text-[10px] text-amber-700 font-semibold uppercase tracking-wider">Kode Afiliasi Anda</div>
+                <div id="aff-code" class="text-xl font-extrabold text-amber-900 tracking-wider break-all">Lengkapi profil dulu</div>
+                <input type="text" id="aff-link" readonly class="w-full bg-white border border-amber-200 rounded-lg px-2.5 py-2 text-[10px] text-slate-600 text-center outline-none">
+                <div class="flex gap-2">
+                    <button type="button" onclick="copyAffiliateLink()" class="flex-1 bg-white hover:bg-amber-100 border border-amber-300 text-amber-800 font-semibold py-2 rounded-lg text-[11px] cursor-pointer">📋 Salin Link</button>
+                    <button type="button" onclick="shareAffiliateWhatsApp()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2 rounded-lg text-[11px] cursor-pointer">💬 Bagikan WhatsApp</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5">
+                    <div class="text-emerald-700">Komisi tersedia</div>
+                    <div id="aff-commission-balance" class="font-extrabold text-emerald-900 text-sm">Rp 0</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <div class="text-slate-500">Total komisi diterima</div>
+                    <div id="aff-commission-total" class="font-bold text-slate-800 text-sm">Rp 0</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <div class="text-slate-500">Customer diajak</div>
+                    <div id="aff-referred-customers" class="font-bold text-slate-800">0 orang</div>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                    <div class="text-slate-500">PO referral lunas</div>
+                    <div id="aff-referral-orders" class="font-bold text-slate-800">0 PO</div>
+                </div>
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 col-span-2 flex items-center justify-between">
+                    <span class="text-amber-800">🎟️ Voucher potongan PO berikutnya</span>
+                    <b id="aff-voucher-count" class="text-amber-900">0 voucher</b>
+                </div>
+            </div>
+
+            <button type="button" onclick="requestCommissionPayout()" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2.5 rounded-xl text-[11px] cursor-pointer">💸 Ajukan Pencairan Komisi via WhatsApp</button>
+
+            <details class="text-[10px] text-slate-500">
+                <summary class="cursor-pointer font-semibold text-slate-600">Syarat &amp; ketentuan</summary>
+                <ul class="list-disc pl-4 mt-1 space-y-0.5 leading-relaxed">
+                    <li>Komisi berlaku untuk customer <b>baru</b> yang mendaftar lewat link/kode Anda, dan dihitung dari nilai barang setelah diskon (tanpa ongkir).</li>
+                    <li>Komisi &amp; voucher masuk setelah pesanan berstatus <b>LUNAS</b>.</li>
+                    <li>Voucher dapat dipakai 1 kali per PO dan tidak dapat diuangkan.</li>
+                    <li>Mengajak diri sendiri atau akun ganda tidak mendapat komisi.</li>
+                </ul>
+            </details>
         </div>
 
         <!-- AREA CUSTOMER -->
@@ -434,6 +503,16 @@
                         <span>Diskon Pesanan Besar (10%):</span>
                         <span id="display-discount-val" class="font-bold">- Rp 0</span>
                     </div>
+                    <div id="voucher-box" class="hidden bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="use-voucher" onchange="updateCartTotals()" class="w-4 h-4 accent-emerald-600">
+                            <span>🎟️ Pakai 1 voucher (<b id="voucher-box-value">Rp 0</b>) &mdash; Anda punya <b id="voucher-box-count">0</b></span>
+                        </label>
+                    </div>
+                    <div id="voucher-row" class="hidden flex justify-between items-center text-xs text-emerald-700 font-medium border-b border-emerald-200/60 pb-2">
+                        <span>Voucher Afiliasi:</span>
+                        <span id="display-voucher-val" class="font-bold">- Rp 0</span>
+                    </div>
                     <div id="dp-row" class="hidden flex justify-between items-center text-xs text-amber-700 font-medium border-b border-emerald-200/60 pb-2">
                         <span>Wajib DP 50% (Luar Jabodetabek):</span>
                         <span id="display-dp-val" class="font-bold">Rp 0</span>
@@ -514,6 +593,27 @@
                     <input type="text" id="admin-origin-city-id" value="444" placeholder="Cth: 444 (Kab. Tangerang)" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
                     <span class="text-[9px] text-slate-500">Default Kab. Tangerang: 444. Bisa diubah sewaktu-waktu.</span>
                 </div>
+            </div>
+
+            <!-- PENGATURAN PROGRAM AFILIASI -->
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-3">
+                <label class="block text-xs font-semibold text-amber-300">🤝 Program Afiliasi (Komisi &amp; Voucher)</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">Komisi afiliasi (%)</label>
+                        <input type="number" id="admin-aff-percent" min="0" max="100" step="0.5" value="10" oninput="saveAffiliateSettings()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">Voucher per transaksi (Rp)</label>
+                        <input type="number" id="admin-aff-voucher" min="0" step="1000" value="30000" oninput="saveAffiliateSettings()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                    </div>
+                </div>
+                <span class="block text-[9px] text-slate-500">Komisi dihitung dari nilai barang setelah diskon (tanpa ongkir) dan masuk saat PO berstatus LUNAS. Perubahan hanya berlaku untuk PO baru.</span>
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-semibold text-slate-300">Daftar Member Afiliasi</span>
+                    <button type="button" onclick="loadAffiliateAdmin()" class="text-[10px] text-amber-300 underline cursor-pointer">🔄 Muat ulang</button>
+                </div>
+                <div id="affiliate-admin-container" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
             </div>
 
             <!-- PENGATURAN DISKON EVENT SPESIAL (PINDAH KE DALAM PANEL ADMIN) -->
@@ -689,6 +789,7 @@
     <!-- Memanggil file script.js terpisah -->
     <script src="ai-knowledge.js"></script>
     <script src="script.js"></script>
+    <script src="affiliate.js"></script>
    
 </body>
 </html>
