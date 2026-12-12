@@ -1454,7 +1454,7 @@ async function downloadCustomerInvoicePDF() {
         try { pdf.addImage(brandLogoUrl, 'PNG', 15, 8, 30, 24); } catch(e) {}
     }
 
-    let safeTitle = (customerProfile.title && customerProfile.title !== "undefined") ? customerProfile.title : "Bosku";
+    let safeTitle = (customerProfile.title && customerProfile.title !== "undefined");
     let safeName = (customerProfile.name && customerProfile.name !== "undefined") ? customerProfile.name : "Rojak";
 
     pdf.setTextColor(15, 23, 42); pdf.setFont("helvetica", "bold"); pdf.setFontSize(14);
