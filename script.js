@@ -17,6 +17,16 @@ try {
     console.error("Local storage error:", e);
 }
 
+
+// Placeholder gambar lokal (via.placeholder.com sudah tidak aktif)
+function placeholderImg(text, w = 400, h = 500) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><!--ph-img--><rect width="100%" height="100%" fill="#f1f5f9"/><text x="50%" y="50%" fill="#64748b" font-family="Arial,sans-serif" font-size="${Math.round(w/12)}" font-weight="bold" text-anchor="middle" dominant-baseline="middle">${text}</text></svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+function isPlaceholderImg(url) {
+    return !url || url.includes('placeholder.com') || (url.startsWith('data:image/svg+xml') && url.includes('ph-img'));
+}
+
 const cleanDefaultBagSvg = "data:application/octet-stream;base64,PHN2Zz48L3N2Zz4=";
 
 // Pengaturan Global Toko & Logistik
@@ -36,7 +46,7 @@ let adminSignatureUrl = "";
 const defaultBagModels = [
     { 
         name: "Tas Spunbond Oval", 
-        image: "https://via.placeholder.com/400x500/ffffff/334155?text=Tas+Oval", 
+        image: placeholderImg("Tas Oval"), 
         sizes: [
             { name: "20 x 30 cm", price: 1400, weight: 30, note: "Pas untuk brosur, dokumen, souvenir kecil, dan aksesoris ringan." }, 
             { name: "25 x 35 cm", price: 1550, weight: 40, note: "Ideal untuk dus nasi ukuran sedang atau baju kaos distro." }, 
@@ -45,7 +55,7 @@ const defaultBagModels = [
     },
     { 
         name: "Tas HLS (Handle Lipat Samping)", 
-        image: "https://via.placeholder.com/400x500/ffffff/334155?text=Tas+HLS", 
+        image: placeholderImg("Tas HLS"), 
         sizes: [
             { name: "20 x 30 x 8 cm", price: 2000, weight: 40, note: "Sangat pas untuk kemasan box HP, kosmetik, atau souvenir kotak." }, 
             { name: "25 x 35 x 10 cm", price: 2500, weight: 55, note: "Cocok untuk tas catering box nasi kuah atau tas toko sepatu anak." },
@@ -54,7 +64,7 @@ const defaultBagModels = [
     },
     { 
         name: "Tas HLB Box (Handle Kotak)", 
-        image: "https://via.placeholder.com/400x500/ffffff/334155?text=Tas+HLB+Box", 
+        image: placeholderImg("Tas HLB Box"), 
         sizes: [
             { name: "25 x 25 x 10 cm", price: 2800, weight: 50, note: "Rekomendasi terbaik untuk dus kue kotak atau box nasi ukuran 20x20 cm." }, 
             { name: "30 x 30 x 12 cm", price: 3400, weight: 70, note: "Pas untuk kotak catering besar atau kue tart hajatan." }
@@ -62,7 +72,7 @@ const defaultBagModels = [
     },
     { 
         name: "Tas HLB Kotak", 
-        image: "https://via.placeholder.com/400x500/ffffff/334155?text=Tas+HLB+Kotak", 
+        image: placeholderImg("Tas HLB Kotak"), 
         sizes: [
             { name: "20 x 20 x 15 cm", price: 2500, weight: 45, note: "Cocok untuk tas kotak bekal makanan atau wadah hampers kecil." }, 
             { name: "30 x 20 x 20 cm", price: 3200, weight: 65, note: "Ideal untuk tas kardus besar, galon mini, atau dus tebal." }
@@ -70,7 +80,7 @@ const defaultBagModels = [
     },
     { 
         name: "KARTU NAMA CUSTOM", 
-        image: "https://via.placeholder.com/400x500/ffffff/334155?text=Kartu+Nama", 
+        image: placeholderImg("Kartu Nama"), 
         sizes: [
             { name: "KARTU NAMA CUSTOM 4BOX", price: 100000, weight: 150, note: "UNTUK MENAMBAH BRANDING USAHAMU." }
         ] 
@@ -200,26 +210,20 @@ window.onload = function() {
         qtyInput.addEventListener('input', updateLivePricePreview);
     }
 
+    loadCustomerProfileToOrder();
+    renderCartItems();
+
+    if('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW gagal didaftarkan:', err));
+    }
+
     if(window.initCloudSync) { window.initCloudSync(); }
 };
 
 function updateDynamicManifest() {
-    const manifestLink = document.getElementById('dynamic-manifest');
-    if(!manifestLink) return;
-    const iconSrc = brandLogoUrl || "https://via.placeholder.com/192x192/065f46/ffffff?text=ILHAM";
-    const manifestData = {
-        name: "ILHAM SPUNBOND Pro",
-        short_name: "ILHAM SPUNBOND",
-        start_url: ".",
-        display: "standalone",
-        background_color: "#f1f5f9",
-        theme_color: "#065f46",
-        icons: [
-            { src: iconSrc, sizes: "192x192", type: "image/png" },
-            { src: iconSrc, sizes: "512x512", type: "image/png" }
-        ]
-    };
-    manifestLink.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifestData));
+    // Manifest memakai file manifest.json asli (data-URL tidak bisa dipakai untuk instal PWA)
+    const iconEl = document.getElementById('app-launcher-logo');
+    if(iconEl) iconEl.src = brandLogoUrl || 'logo.png';
 }
 
 function checkCustomerOnboarding() {
@@ -232,15 +236,16 @@ function checkCustomerOnboarding() {
 
 function submitOnboarding() {
     const title = document.getElementById('user-title-select').value || "Bosku";
-    const name = document.getElementById('onboard-name').value.trim() || "Rojak";
-    const wa = document.getElementById('onboard-wa').value.trim() || "-";
-    const address = document.getElementById('onboard-address').value.trim() || "-";
-    if(!name || !wa) return alert("Harap isi Nama dan No WhatsApp dengan lengkap!");
+    const name = document.getElementById('onboard-name').value.trim();
+    const wa = document.getElementById('onboard-wa').value.trim();
+    const address = document.getElementById('onboard-address').value.trim();
+    if(!name || !wa || !address) return alert("Harap isi Nama, No WhatsApp, dan Alamat dengan lengkap!");
 
     customerProfile = { title, name, wa, address };
     safeLocalStorageSet('ilham_customerProfile', JSON.stringify(customerProfile));
     document.getElementById('onboarding-modal').classList.add('hidden');
     updateUIWithProfile();
+    loadCustomerProfileToOrder();
     if(typeof speakAiGreeting === 'function') speakAiGreeting();
 }
 
@@ -265,13 +270,14 @@ function closeProfileModal() { document.getElementById('profile-modal').classLis
 
 function saveCustomerProfile() {
     customerProfile.title = document.getElementById('edit-user-title').value || "Bosku";
-    customerProfile.name = document.getElementById('edit-name').value.trim() || "Rojak";
+    customerProfile.name = document.getElementById('edit-name').value.trim();
     customerProfile.wa = document.getElementById('edit-wa').value.trim() || "";
     customerProfile.address = document.getElementById('edit-address').value.trim() || "";
     if(!customerProfile.name || !customerProfile.wa) return alert("Nama dan No WhatsApp wajib diisi!");
     safeLocalStorageSet('ilham_customerProfile', JSON.stringify(customerProfile));
     closeProfileModal();
     updateUIWithProfile();
+    loadCustomerProfileToOrder();
     alert("Profil berhasil diperbarui!");
 }
 
@@ -295,9 +301,9 @@ function renderChatHistory() {
     container.innerHTML = '';
     chatHistory.forEach(chat => {
         if(chat.sender === 'user') {
-            container.innerHTML += `<div class="p-2.5 bg-slate-100 rounded-xl border border-slate-200 text-right text-slate-900 font-medium">🗣️ "${chat.text}"</div>`;
+            container.innerHTML += `<div class="p-2.5 bg-slate-100 rounded-xl border border-slate-200 text-right text-slate-900 font-medium">🗣️ "${escapeHtml(chat.text)}"</div>`;
         } else {
-            container.innerHTML += `<div class="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/60 italic leading-relaxed text-slate-800">🤖 "${chat.text}"</div>`;
+            container.innerHTML += `<div class="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/60 italic leading-relaxed text-slate-800">🤖 "${escapeHtml(chat.text)}"</div>`;
         }
     });
     container.scrollTop = container.scrollHeight;
@@ -385,7 +391,7 @@ function renderAdminPanel() {
                     });
                 }
                 
-                const isCustomImg = item.image && !item.image.includes('placeholder.com');
+                const isCustomImg = item.image && !isPlaceholderImg(item.image);
                 card.innerHTML = `
                     <div class="flex items-center justify-between border-b border-slate-800 pb-1.5 gap-2">
                         <input type="text" id="edit-model-name-${mIndex}" value="${item.name}" oninput="updateModelName(${mIndex})" class="flex-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-amber-300 font-bold text-sm outline-none" placeholder="Nama Model Tas">
@@ -414,41 +420,7 @@ function renderAdminPanel() {
         if(modelSelect.options.length > prevVal) modelSelect.value = prevVal;
     }
 
-    if(faqAdminContainer && typeof knowledgeFaq !== 'undefined') {
-        faqAdminContainer.innerHTML = '';
-        knowledgeFaq.forEach((faq, fIdx) => {
-            const isRepeat = faq.repeatKeyword !== false;
-            faqAdminContainer.innerHTML += `
-                <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 text-xs space-y-2">
-                    <div class="flex justify-between items-center">
-                        <span class="font-bold text-amber-300"># Ingatan AI No. ${fIdx + 1}</span>
-                        <button type="button" onclick="deleteKnowledgeFaq(${fIdx})" class="text-rose-400 font-bold px-2 py-0.5 cursor-pointer">Hapus</button>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div>
-                            <label class="block text-[10px] text-slate-400 mb-0.5">Kata Tambahan Awal:</label>
-                            <input type="text" id="edit-faq-prefix-${fIdx}" value="${faq.prefix || ''}" oninput="updateFaqField(${fIdx}, 'prefix')" class="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-white outline-none">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] text-slate-400 mb-0.5">Kata Kunci:</label>
-                            <input type="text" id="edit-faq-kw-${fIdx}" value="${faq.keyword || ''}" oninput="updateFaqField(${fIdx}, 'keyword')" class="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-amber-300 font-bold outline-none">
-                        </div>
-                    </div>
-                    <div>
-                        <label class="block text-[10px] text-slate-400 mb-0.5">Kata Tambahan Akhir / Jawaban:</label>
-                        <textarea id="edit-faq-suffix-${fIdx}" rows="2" oninput="updateFaqField(${fIdx}, 'suffix')" class="w-full bg-slate-800 border border-slate-700 rounded p-2 text-slate-200 outline-none text-xs">${faq.suffix || ''}</textarea>
-                    </div>
-                    <div class="flex items-center justify-between bg-slate-800 p-2 rounded-lg border border-slate-700">
-                        <span class="text-[11px] text-slate-300">Ulangi Kata Kunci di Jawaban?</span>
-                        <select id="edit-faq-repeat-${fIdx}" onchange="updateFaqRepeat(${fIdx})" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] text-amber-400 font-semibold outline-none">
-                            <option value="false" ${!isRepeat ? 'selected' : ''}>Tidak (Natural)</option>
-                            <option value="true" ${isRepeat ? 'selected' : ''}>Ya (Diulang)</option>
-                        </select>
-                    </div>
-                </div>`;
-        });
-    }
-
+    // Daftar FAQ dirender oleh renderKnowledgeFaqAdmin() di ai-knowledge.js
     if (typeof renderKnowledgeFaqAdmin === 'function') {
         renderKnowledgeFaqAdmin();
     }
@@ -458,7 +430,7 @@ function renderAdminPanel() {
         blockedWords.forEach((bw, bwIdx) => {
             blockedWordsContainer.innerHTML += `
                 <div class="bg-rose-950/80 border border-rose-500/40 text-rose-200 px-2.5 py-1 rounded-lg text-xs flex items-center gap-1.5">
-                    <span>🚫 ${bw}</span>
+                    <span>🚫 ${escapeHtml(bw)}</span>
                     <button type="button" onclick="deleteBlockedWord(${bwIdx})" class="text-rose-400 hover:text-white font-bold ml-1 cursor-pointer">×</button>
                 </div>`;
         });
@@ -472,9 +444,9 @@ function renderAdminPanel() {
             unansweredLogs.forEach((log, lIdx) => {
                 missingLogContainer.innerHTML += `
                     <div class="bg-slate-900 p-2 rounded-lg border border-rose-500/30 flex items-center justify-between text-[11px] gap-2">
-                        <span class="text-rose-200 truncate flex-1">❓ "${log}"</span>
+                        <span class="text-rose-200 truncate flex-1">❓ "${escapeHtml(log)}"</span>
                         <div class="flex items-center gap-1 flex-shrink-0">
-                            <button type="button" onclick="promoteLogToFaq('${log.replace(/'/g, "\\'")}', ${lIdx})" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded text-[10px] font-semibold cursor-pointer">➕ Jadikan Ingatan</button>
+                            <button type="button" onclick="promoteLogToFaq(unansweredLogs[${lIdx}], ${lIdx})" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 rounded text-[10px] font-semibold cursor-pointer">➕ Jadikan Ingatan</button>
                             <button type="button" onclick="deleteSingleUnansweredLog(${lIdx})" class="text-rose-400 hover:text-rose-300 font-bold px-1.5 py-1 text-[11px] cursor-pointer" title="Hapus log ini">🗑️</button>
                         </div>
                     </div>`;
@@ -598,7 +570,7 @@ function updateSizeDetail(mIndex, sIndex) {
 function addNewBagModel() {
     bagModels.push({
         name: "Tas Model Baru",
-        image: "https://via.placeholder.com/400x500/ffffff/334155?text=Tas+Baru",
+        image: placeholderImg("Tas Baru"),
         sizes: [{ name: "20 x 30 cm", price: 1500, note: "Ukuran standar tas baru." }]
     });
     saveToCloud();
@@ -680,7 +652,8 @@ function saveGlobalConfig() {
         safeLocalStorageSet('ilham_extraColorPrice', extraColorPrice);
     }
     
-    saveToCloud();
+    clearTimeout(window._saveCfgTimer);
+    window._saveCfgTimer = setTimeout(saveToCloud, 800);
 }
 
 function addBank() {
@@ -1090,6 +1063,22 @@ async function checkRealtimeShippingCost(destinationCityId, courierCode = "jne")
     return 0;
 }
 
+// Hitung ulang ongkir bila kota tujuan sudah terdeteksi (dipanggil saat isi keranjang berubah)
+let shippingRefreshTimer = null;
+function refreshShipping() {
+    clearTimeout(shippingRefreshTimer);
+    shippingRefreshTimer = setTimeout(async () => {
+        const destId = document.getElementById('destination-city-id')?.value;
+        if (destId && cartItems.length > 0) {
+            selectedShippingCost = await checkRealtimeShippingCost(destId, "jne");
+            selectedCourierName = "JNE";
+        } else if (cartItems.length === 0) {
+            selectedShippingCost = 0;
+        }
+        updateCartTotals();
+    }, 400);
+}
+
 function updateLivePricePreview() {
     const unitPrice = calculateItemPrice();
     const qtyInput = document.getElementById('item-qty');
@@ -1233,6 +1222,7 @@ async function addItemToCart() {
     });
 
     renderCartItems();
+    refreshShipping();
     alert("Item berhasil dimasukkan ke keranjang pesanan!");
 }
 
@@ -1253,7 +1243,7 @@ function renderCartItems() {
         container.innerHTML += `
             <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs gap-2">
                 <div class="flex items-center gap-2.5 overflow-hidden">
-                    <img src="${item.mockupImg || 'https://via.placeholder.com/50'}" class="w-12 h-12 object-contain rounded border bg-white flex-shrink-0">
+                    <img src="${item.mockupImg || placeholderImg('?',50,50)}" class="w-12 h-12 object-contain rounded border bg-white flex-shrink-0">
                     <div class="truncate">
                         <div class="font-bold text-slate-800 truncate">${item.model} (${item.size})</div>
                         <div class="text-[11px] text-slate-500">Warna: ${item.color} | ${item.method}</div>
@@ -1267,21 +1257,31 @@ function renderCartItems() {
     updateCartTotals();
 }
 
-function removeCartItem(index) { cartItems.splice(index, 1); renderCartItems(); }
-function clearCart() { if(confirm("Kosongkan keranjang pesanan?")) { cartItems = []; renderCartItems(); } }
+function removeCartItem(index) { cartItems.splice(index, 1); renderCartItems(); refreshShipping(); }
+function clearCart() { if(confirm("Kosongkan keranjang pesanan?")) { cartItems = []; renderCartItems(); refreshShipping(); } }
 
 // ==========================================
 // PENGATURAN DISKON EVENT ADMIN & KELOLA TOTAL
 // ==========================================
 function updateAdminEventDiscount(val) {
-    window.currentAdminEventDiscount = parseInt(val) || 0;
-    safeLocalStorageSet('ilham_adminEventDiscount', window.currentAdminEventDiscount);
+    currentAdminEventDiscount = parseInt(val) || 0;
+    safeLocalStorageSet('ilham_adminEventDiscount', currentAdminEventDiscount);
     updateCartTotals();
     saveToCloud();
 }
 
 let selectedShippingCost = 0;
 let selectedCourierName = "J&T Express";
+
+
+// Wilayah pengiriman ditentukan otomatis dari alamat profil (elemen #shipping-region tidak ada di HTML)
+function getShippingRegion() {
+    const sel = document.getElementById('shipping-region');
+    if (sel && sel.value) return sel.value;
+    const addr = ((customerProfile && customerProfile.address) || '').toLowerCase();
+    const jabodetabek = ['jakarta', 'bogor', 'depok', 'tangerang', 'bekasi', 'jabodetabek', 'bsd', 'ciputat', 'serpong', 'cikarang', 'cibubur'];
+    return jabodetabek.some(k => addr.includes(k)) ? 'jabodetabek' : 'luar';
+}
 
 async function updateCartTotals() {
     let totalQty = 0, grandSubtotal = 0, totalWeightGrams = 0;
@@ -1297,11 +1297,11 @@ async function updateCartTotals() {
     });
 
     let qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
-    let eventDiscount = window.currentAdminEventDiscount || 0;
+    let eventDiscount = currentAdminEventDiscount || 0;
     let totalDiscount = qtyDiscount + eventDiscount;
     let grandSubtotalAfterDisc = grandSubtotal - totalDiscount;
     
-    const region = document.getElementById('shipping-region')?.value || 'jabodetabek';
+    const region = getShippingRegion();
     
     let grandTotal = grandSubtotalAfterDisc + selectedShippingCost;
     let dpVal = region === 'luar' ? grandTotal * 0.50 : 0;
@@ -1372,7 +1372,7 @@ function applyCloudData(data) {
             const localModel = bagModels[idx];
             return {
                 name: m.name,
-                image: (m.image && !m.image.includes('placeholder.com')) ? m.image : (localModel ? localModel.image : "https://via.placeholder.com/400x500/ffffff/334155?text=Tas"),
+                image: (m.image && !isPlaceholderImg(m.image)) ? m.image : (localModel ? localModel.image : placeholderImg("Tas")),
                 sizes: m.sizes ? m.sizes.map((s, sIdx) => {
                     const localSize = localModel && localModel.sizes ? localModel.sizes[sIdx] : null;
                     return {
@@ -1440,9 +1440,9 @@ async function downloadCustomerInvoicePDF() {
     let totalQty = 0, grandSubtotal = 0;
     cartItems.forEach(item => { totalQty += item.qty; grandSubtotal += item.subtotal; });
     let qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
-    let totalDiscount = qtyDiscount + (window.currentAdminEventDiscount || 0);
-    let grandTotal = grandSubtotal - totalDiscount;
-    const region = document.getElementById('shipping-region').value;
+    let totalDiscount = qtyDiscount + (currentAdminEventDiscount || 0);
+    let grandTotal = grandSubtotal - totalDiscount + selectedShippingCost;
+    const region = getShippingRegion();
     const paymentTypeNote = region === 'jabodetabek' ? 'Wilayah Jabodetabek (Sistem COD / Bayar di Tempat)' : 'Di Luar Jabodetabek (Wajib DP 50% / Pelunasan)';
 
     const { jsPDF } = window.jspdf;
@@ -1954,12 +1954,12 @@ async function saveOrderAndSendWhatsApp() {
     let totalQty = 0, grandSubtotal = 0;
     cartItems.forEach(item => { totalQty += item.qty; grandSubtotal += item.subtotal; });
     const qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
-    const totalDiscount = qtyDiscount + (window.currentAdminEventDiscount || 0);
+    const totalDiscount = qtyDiscount + (currentAdminEventDiscount || 0);
     const grandSubtotalAfterDisc = grandSubtotal - totalDiscount;
     const grandTotal = grandSubtotalAfterDisc + selectedShippingCost;
     
-    const region = document.getElementById('shipping-region')?.value || 'jabodetabek';
-    const dpVal = grandTotal * 0.50;
+    const region = getShippingRegion();
+    const dpVal = region === 'luar' ? grandTotal * 0.50 : 0;
 
     const newOrder = {
         id: orderId, 
@@ -1976,10 +1976,22 @@ async function saveOrderAndSendWhatsApp() {
         trackingNumber: ""
     };
 
+    // Firestore membatasi 1 MB per dokumen: buang gambar HD bila terlalu besar
+    let cloudSaved = false;
     try {
+        let payload = JSON.parse(JSON.stringify(newOrder));
+        const size = () => new Blob([JSON.stringify(payload)]).size;
+        if (size() > 900000) payload.items.forEach((it, i) => { if (i > 0) delete it.cleanLogo; });
+        if (size() > 900000) payload.items.forEach(it => { delete it.cleanLogo; });
+        if (size() > 900000) payload.items.forEach(it => { delete it.mockupImg; });
         const { doc, setDoc } = window.firebaseDeps;
-        await setDoc(doc(window.firebaseDb, "orders", orderId), newOrder);
-        
+        await setDoc(doc(window.firebaseDb, "orders", orderId), payload);
+        cloudSaved = true;
+    } catch(e) {
+        console.error("Gagal simpan pesanan ke Firebase:", e);
+    }
+
+    try {
         let itemsDetailText = "";
         cartItems.forEach((it, idx) => {
             itemsDetailText += `\n${idx + 1}. *${it.model} (${it.size})*\n   - Warna: ${it.color}\n   - Cetak: ${it.method}\n   - Qty: ${it.qty} Pcs @Rp ${it.unitPrice.toLocaleString('id-ID')} = *Rp ${it.subtotal.toLocaleString('id-ID')}*`;
@@ -1991,11 +2003,14 @@ async function saveOrderAndSendWhatsApp() {
 
         let waMessage = `Halo Owner *${storeName}*, saya *${safeTitle} ${safeName}* ingin memesan custom tas dengan rincian berikut:\n\n📦 *No PO:* ${orderId}\n👤 *Nama:* ${safeTitle} ${safeName} (${customerProfile.wa})\n📍 *Alamat Tujuan:* ${customerProfile.address}\n\n*Daftar Item Pesanan:*${itemsDetailText}\n\n📦 *Kurir (${selectedCourierName}):* Rp ${selectedShippingCost.toLocaleString('id-ID')}\n💰 *Total Keseluruhan (＋Ongkir):* *Rp ${Math.round(grandTotal).toLocaleString('id-ID')}*\n${paymentInstruction}\n\nMohon segera diproses ya bosku, terima kasih! 🙏`;
 
-        alert("Pesanan tersimpan & diarahkan ke WhatsApp owner!");
-        window.open(`https://wa.me/${ownerWaNumber}?text=${encodeURIComponent(waMessage)}`);
+        alert(cloudSaved
+            ? "Pesanan tersimpan & diarahkan ke WhatsApp owner!"
+            : "Pesanan belum tersimpan di server (koneksi/cloud bermasalah), tapi tetap diarahkan ke WhatsApp owner agar pesanan Anda terkirim.");
+        const waUrl = `https://wa.me/${String(ownerWaNumber).replace(/\D/g, '')}?text=${encodeURIComponent(waMessage)}`;
+        if (!window.open(waUrl, '_blank')) window.location.href = waUrl;
     } catch(e) { 
         console.error(e);
-        alert("Gagal menyimpan pesanan ke cloud."); 
+        alert("Terjadi kesalahan saat menyiapkan pesan WhatsApp."); 
     }
 }
 
@@ -2004,7 +2019,8 @@ async function saveOrderAndSendWhatsApp() {
 // ==========================================
 async function loadCustomerProfileToOrder() {
     // Menggunakan key yang sama dengan penyimpanan profil di aplikasi: 'ilham_customerProfile'
-    const savedProfile = JSON.parse(localStorage.getItem('ilham_customerProfile') || '{}');
+    let savedProfile = {};
+    try { savedProfile = JSON.parse(localStorage.getItem('ilham_customerProfile') || '{}'); } catch(e) {}
     const destInput = document.getElementById('destination-city-input');
     
     if (savedProfile.address && destInput) {
@@ -2025,21 +2041,26 @@ async function detectCityIdFromProfile(addressString) {
             headers: { 'key': rajaOngkirApiKey }
         });
         const data = await response.json();
-        const cities = data.rajaongkir.results;
+        const cities = (data && data.rajaongkir && data.rajaongkir.results) || [];
+        if (cities.length === 0) throw new Error("Daftar kota RajaOngkir kosong / API ditolak");
 
-        // Cari kota di dalam teks alamat customer (misal: "Tangerang" atau "Bandung")
-        const matchedCity = cities.find(c => addressString.toLowerCase().includes(c.city_name.toLowerCase()));
+        // Nama kota terpanjang dulu agar "Tangerang Selatan" menang atas "Tangerang"
+        const addr = addressString.toLowerCase();
+        const matchedCity = cities
+            .filter(c => addr.includes(c.city_name.toLowerCase()))
+            .sort((x, y) => y.city_name.length - x.city_name.length)[0];
         
         if (matchedCity) {
             const destCityIdEl = document.getElementById('destination-city-id');
             if (destCityIdEl) destCityIdEl.value = matchedCity.city_id;
-            
-            // Hitung otomatis ongkir JNE/J&T berdasarkan kota tersebut
             selectedShippingCost = await checkRealtimeShippingCost(matchedCity.city_id, "jne");
-            updateCartTotals();
+            selectedCourierName = "JNE";
         }
+        updateCartTotals();
     } catch (e) {
         console.error("Gagal mendeteksi kota otomatis dari profil:", e);
+        selectedShippingCost = 0;
+        updateCartTotals();
     }
 }
 

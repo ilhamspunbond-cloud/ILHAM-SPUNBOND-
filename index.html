@@ -6,7 +6,9 @@
     <title>ILHAM SPUNBOND - Voice AI & Smart Custom Order Pro</title>
     
     <!-- PWA Manifest Dinamis -->
-    <link id="dynamic-manifest" rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22ILHAM%20SPUNBOND%20Pro%22%2C%22short_name%22%3A%22ILHAM%20SPUNBOND%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23f1f5f9%22%2C%22theme_color%22%3A%22%23065f46%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22https%3A%2F%2Fvia.placeholder.com%2F192x192%2F065f46%2Fffffff%3Ftext%3DILHAM%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fpng%22%7D%2C%7B%22src%22%3A%22https%3A%2F%2Fvia.placeholder.com%2F512x512%2F065f46%2Fffffff%3Ftext%3DILHAM%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fpng%22%7D%5D%7D">
+    <link id="dynamic-manifest" rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="logo-192.png">
+    <link rel="icon" type="image/png" href="logo-192.png">
     <meta name="theme-color" content="#065f46">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -33,14 +35,18 @@
             measurementId: "G-48V3KQGPBN"
         };
 
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
+        try {
+            const app = initializeApp(firebaseConfig);
+            const db = getFirestore(app);
 
-        window.firebaseDb = db;
-        window.firebaseDeps = { doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy };
-        
-        if(window.initCloudSync) {
-            window.initCloudSync();
+            window.firebaseDb = db;
+            window.firebaseDeps = { doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy };
+
+            if(window.initCloudSync) {
+                window.initCloudSync();
+            }
+        } catch (err) {
+            console.error("Firebase gagal diinisialisasi (cek firebaseConfig):", err);
         }
     </script>
 
@@ -158,7 +164,7 @@
             </button>
 
             <div class="mb-3 bg-white p-3.5 rounded-2xl shadow-2xl border-2 border-emerald-400/40 flex items-center justify-center min-h-[75px] min-w-[75px] max-w-[110px]">
-                <img id="app-launcher-logo" src="https://via.placeholder.com/160x55?text=ILHAM+SPUNBOND" alt="Logo" class="max-h-14 w-auto object-contain">
+                <img id="app-launcher-logo" src="logo.png" alt="Logo" class="max-h-14 w-auto object-contain">
             </div>
 
             <div class="inline-flex items-center gap-1.5 bg-emerald-700/60 border border-emerald-500/40 px-3 py-1 rounded-full text-[10px] font-semibold tracking-wider text-emerald-200 mb-1.5 uppercase">

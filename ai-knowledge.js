@@ -101,32 +101,67 @@ function speakAiGreeting() {
     }
 }
 
-// Fungsi Menambahkan Bubble Chat
+// Fungsi Menambahkan Bubble Chat (disimpan ke riwayat lewat appendChat di script.js)
 function appendChatBubble(sender, text) {
+    if (typeof appendChat === 'function') {
+        appendChat(sender === 'user' ? 'user' : 'ai', text);
+        return;
+    }
     const container = document.getElementById('ai-chat-history-container');
     if (!container) return;
-    
     const div = document.createElement('div');
-    if (sender === 'user') {
-        div.className = 'p-2.5 bg-slate-100 rounded-xl border border-slate-200 text-right text-slate-900 font-medium';
-        div.innerHTML = `🗣️ "${escapeHtml(text)}"`;
-    } else {
-        div.className = 'p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/60 italic leading-relaxed text-slate-800';
-        div.innerHTML = `🤖 "${escapeHtml(text)}"`;
-    }
+    div.className = sender === 'user'
+        ? 'p-2.5 bg-slate-100 rounded-xl border border-slate-200 text-right text-slate-900 font-medium'
+        : 'p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/60 italic leading-relaxed text-slate-800';
+    div.innerHTML = (sender === 'user' ? '🗣️ "' : '🤖 "') + escapeHtml(text) + '"';
     container.appendChild(div);
     container.scrollTop = container.scrollHeight;
 }
 
-function clearChatHistory() {
-    const container = document.getElementById('ai-chat-history-container');
-    if (container) {
-        container.innerHTML = `
-            <div class="p-2.5 bg-emerald-50/80 rounded-xl border border-emerald-200/60 italic leading-relaxed text-slate-800">
-                🤖 "Riwayat percakapan telah direset. Silakan tanyakan apa saja seputar tas spunbond!"
-            </div>
-        `;
-    }
+// Hentikan suara AI (dipanggil saat kolom chat difokuskan)
+function stopAiSpeech() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
+
+// =========================================================================
+// KATA TERLARANG & LOG PERTANYAAN TAK TERJAWAB (sebelumnya belum didefinisikan)
+// =========================================================================
+function persistBlockedAndLogs() {
+    try {
+        localStorage.setItem('ilham_blockedWords', JSON.stringify(window.blockedWords));
+        localStorage.setItem('ilham_unansweredLogs', JSON.stringify(window.unansweredLogs));
+    } catch(e) {}
+    window.isManualUpdating = true;
+    const done = () => setTimeout(() => { window.isManualUpdating = false; }, 1000);
+    if (typeof saveToCloud === 'function') { saveToCloud().then(done, done); } else { done(); }
+    if (typeof renderAdminPanel === 'function') renderAdminPanel();
+}
+
+function addBlockedWord() {
+    const input = document.getElementById('new-blocked-word');
+    if (!input) return;
+    const words = input.value.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
+    if (words.length === 0) return alert("Isi dulu kata yang ingin diblokir!");
+    words.forEach(w => { if (!window.blockedWords.includes(w)) window.blockedWords.push(w); });
+    input.value = '';
+    persistBlockedAndLogs();
+}
+
+function deleteBlockedWord(idx) {
+    window.blockedWords.splice(idx, 1);
+    persistBlockedAndLogs();
+}
+
+function deleteSingleUnansweredLog(idx) {
+    window.unansweredLogs.splice(idx, 1);
+    persistBlockedAndLogs();
+}
+
+function clearAllUnansweredLogs() {
+    if (!confirm("Hapus semua log pertanyaan yang belum terjawab?")) return;
+    window.unansweredLogs = [];
+    persistBlockedAndLogs();
 }
 
 // Mesin Pencari & Penjawab AI
@@ -176,7 +211,8 @@ function askAiRecommendation() {
         }
         responseText = `${prefix}, ${customerFullName}${keywordPart}. ${matchedKb.suffix}.`;
     } else {
-        window.unansweredLogs.push(query);
+        if (!window.unansweredLogs.includes(query)) window.unansweredLogs.push(query);
+        if (window.unansweredLogs.length > 100) window.unansweredLogs.shift();
         try { localStorage.setItem('ilham_unansweredLogs', JSON.stringify(window.unansweredLogs)); } catch(e) {}
         if (typeof renderAdminPanel === 'function') renderAdminPanel();
 
@@ -407,6 +443,7 @@ function promoteLogToFaq(queryText, lIdx) {
         suffix: `Informasi terkait "${queryText}" akan segera kami layani dengan maksimal di workshop ILHAM SPUNBOND`,
         repeatKeyword: true
     });
+    try { localStorage.setItem('ilham_knowledgeFaq', JSON.stringify(window.knowledgeFaq)); } catch(e) {}
     deleteSingleUnansweredLog(lIdx);
 }
 
@@ -430,6 +467,9 @@ function toggleVoiceInput() {
         alert("Browser Anda tidak mendukung fitur pengenalan suara. Silakan gunakan Google Chrome.");
         return;
     }
+
+    stopAiSpeech();
+    if (recognition) { try { recognition.stop(); } catch(e) {} recognition = null; return; }
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     recognition = new SpeechRecognition();
@@ -455,6 +495,7 @@ function toggleVoiceInput() {
     };
 
     recognition.onerror = function() {
+        recognition = null;
         if(micBtn) {
             micBtn.classList.remove('bg-rose-600', 'animate-pulse');
             micBtn.innerText = '🎤';
@@ -463,6 +504,7 @@ function toggleVoiceInput() {
     };
 
     recognition.onend = function() {
+        recognition = null;
         if(micBtn) {
             micBtn.classList.remove('bg-rose-600', 'animate-pulse');
             micBtn.innerText = '🎤';
@@ -475,8 +517,8 @@ function toggleVoiceInput() {
 
 // Fungsi Utility Escape HTML untuk Keamanan
 function escapeHtml(text) {
-    if (!text) return '';
-    return text.replace(/&/g, "&amp;")
+    if (text === null || text === undefined) return '';
+    return String(text).replace(/&/g, "&amp;")
                .replace(/</g, "&lt;")
                .replace(/>/g, "&gt;")
                .replace(/"/g, "&quot;")
