@@ -238,7 +238,7 @@
 
             <p class="text-[11px] text-slate-600 leading-relaxed">
                 Ajak <b>toko atau customer baru</b> membuat tas spunbond custom di ILHAM SPUNBOND memakai kode Anda.
-                Anda mendapat <b>komisi <span id="aff-pct-text-2">10%</span></b> dari setiap transaksi mereka, plus
+                Anda mendapat <b>komisi <span id="aff-pct-text-2">10%</span></b> dari setiap transaksi mereka (dan mereka otomatis mendapat <b>diskon <span id="aff-newdisc-text">Rp 150</span>/pcs</b> untuk tas spunbond di PO pertama), plus
                 <b>voucher <span id="aff-voucher-text">Rp 30.000</span></b> untuk PO berikutnya di setiap transaksi Anda yang lunas.
             </p>
 
@@ -516,6 +516,10 @@
                         <span>Total Quantity Pesanan:</span>
                         <span id="display-total-qty" class="font-bold text-slate-900 text-sm">0 Pcs</span>
                     </div>
+                    <div id="customer-discount-row" class="hidden flex justify-between items-center text-xs text-emerald-700 font-medium border-b border-emerald-200/60 pb-2">
+                        <span>Diskon Khusus Pelanggan:</span>
+                        <span id="display-customer-discount-val" class="font-bold">- Rp 0</span>
+                    </div>
                     <div id="discount-row" class="hidden flex justify-between items-center text-xs text-emerald-700 font-medium border-b border-emerald-200/60 pb-2">
                         <span>Diskon Pesanan Besar (10%):</span>
                         <span id="display-discount-val" class="font-bold">- Rp 0</span>
@@ -610,6 +614,22 @@
                     <input type="text" id="admin-origin-city-id" value="444" placeholder="Cth: 444 (Kab. Tangerang)" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
                     <span class="text-[9px] text-slate-500">Default Kab. Tangerang: 444. Bisa diubah sewaktu-waktu.</span>
                 </div>
+            </div>
+
+            <!-- PENGATURAN DISKON KHUSUS PELANGGAN -->
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-3">
+                <label class="block text-xs font-semibold text-amber-300">🎁 Diskon Khusus Pelanggan (per pcs, khusus tas spunbond)</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">Pelanggan terdaftar (Rp/pcs)</label>
+                        <input type="number" id="admin-cust-disc" min="0" step="50" value="150" oninput="saveCustomerDiscountSettings()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] text-slate-400 mb-1">Customer baru via referral (Rp/pcs)</label>
+                        <input type="number" id="admin-newcust-disc" min="0" step="50" value="150" oninput="saveCustomerDiscountSettings()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                    </div>
+                </div>
+                <span class="block text-[9px] text-slate-500">Hanya untuk produk bernama "Tas ..." (Kartu Nama &amp; Nota tidak kena). Customer baru dari link referral memakai tarif yang lebih besar di PO pertamanya; keduanya tidak ditumpuk.</span>
             </div>
 
             <!-- PENGATURAN PROGRAM AFILIASI -->
