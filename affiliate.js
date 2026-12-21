@@ -129,7 +129,6 @@ function startMyAffiliateSync() {
     myAffiliateUnsub = onSnapshot(doc(window.firebaseDb, 'affiliates', customerProfile.affCode), (snap) => {
         myAffiliate = snap.exists() ? snap.data() : null;
         renderAffiliateCard();
-        if (typeof updateCartTotals === 'function') updateCartTotals();
     }, (err) => console.error('Sinkron afiliasi gagal:', err));
 }
 
@@ -193,7 +192,7 @@ async function showInviteBanner() {
         const snap = await getDoc(doc(window.firebaseDb, 'affiliates', ref));
         if (!snap.exists()) return;
         const d = snap.data();
-        note.innerHTML = `🎁 Anda diundang oleh <b>${affEsc(d.store || d.name)}</b>. Selesaikan pendaftaran untuk mulai memesan tas spunbond custom!`;
+        note.innerHTML = `🎁 Anda diundang oleh <b>${affEsc(d.store || d.name)}</b>. Daftar sekarang dan dapatkan <b>diskon ${affRp(Math.max(Number(customerDiscountPerPcs) || 0, Number(newCustomerDiscountPerPcs) || 0))}/pcs</b> untuk tas spunbond custom!`;
         note.classList.remove('hidden');
     } catch (e) { /* abaikan */ }
 }
@@ -205,6 +204,7 @@ function renderAffiliateCard() {
     setTxt('aff-pct-text', (Number(affiliateCommissionPercent) || 0) + '%');
     setTxt('aff-pct-text-2', (Number(affiliateCommissionPercent) || 0) + '%');
     setTxt('aff-voucher-text', affRp(affiliateVoucherValue));
+    setTxt('aff-newdisc-text', affRp(Math.max(Number(customerDiscountPerPcs) || 0, Number(newCustomerDiscountPerPcs) || 0)));
 
     const code = customerProfile && customerProfile.affCode;
     const hasProfile = customerProfile && customerProfile.name && customerProfile.wa;
@@ -227,6 +227,8 @@ function renderAffiliateCard() {
     if (chk && vCount <= 0) chk.checked = false;
     setTxt('voucher-box-count', vCount);
     setTxt('voucher-box-value', affRp(affiliateVoucherValue));
+    if (typeof renderCartItems === 'function') renderCartItems();   // harga & diskon ikut diperbarui
+    if (typeof updateLivePricePreview === 'function') { try { updateLivePricePreview(); } catch (e) {} }
 }
 
 function getVoucherDiscountForCart() {
@@ -251,7 +253,7 @@ async function copyAffiliateLink() {
 
 function affiliateShareText() {
     const code = customerProfile.affCode;
-    return `Halo! Mau bikin tas spunbond custom (sablon/DTF) untuk toko atau usaha Anda? Pesan di ${storeName} lewat link ini ya 👉 ${getAffiliateLink(code)}\nKode referral: ${code}`;
+    return `Halo! Mau bikin tas spunbond custom (sablon/DTF) untuk toko atau usaha Anda? Pesan di ${storeName} lewat link ini dan dapat diskon ${affRp(Math.max(Number(customerDiscountPerPcs) || 0, Number(newCustomerDiscountPerPcs) || 0))}/pcs untuk tas spunbond 👉 ${getAffiliateLink(code)}\nKode referral: ${code}`;
 }
 
 function shareAffiliateWhatsApp() {
@@ -325,7 +327,7 @@ async function creditAffiliateForOrder(orderId) {
             result.commission = c; result.refCode = o.refCode;
         }
         if (o.customerCode && !o.voucherIssued) {
-            tx.set(doc(db, 'affiliates', o.customerCode), { voucherCount: increment(1) }, { merge: true });
+            tx.set(doc(db, 'affiliates', o.customerCode), { voucherCount: increment(1), paidOrders: increment(1) }, { merge: true });
             upd.voucherIssued = true;
             result.voucher = true;
         }
@@ -351,8 +353,10 @@ async function reverseAffiliateForOrder(orderId) {
         if (buyerSnap && buyerSnap.exists()) {
             let n = buyerSnap.data().voucherCount || 0;
             if (o.voucherUsed > 0) n += 1;        // voucher yang dipakai dikembalikan
-            if (o.voucherIssued) n = Math.max(0, n - 1);   // voucher hadiah PO ini ditarik
-            tx.update(buyerRef, { voucherCount: n });
+            const upd = {};
+            if (o.voucherIssued) { n = Math.max(0, n - 1); upd.paidOrders = Math.max(0, (buyerSnap.data().paidOrders || 0) - 1); }   // voucher hadiah PO ini ditarik
+            upd.voucherCount = n;
+            tx.update(buyerRef, upd);
         }
         if (refSnap && refSnap.exists()) {
             const d = refSnap.data();
@@ -372,6 +376,20 @@ function syncAffiliateAdminInputs() {
     const v = document.getElementById('admin-aff-voucher');
     if (p && document.activeElement !== p) p.value = affiliateCommissionPercent;
     if (v && document.activeElement !== v) v.value = affiliateVoucherValue;
+    const c1 = document.getElementById('admin-cust-disc');
+    const c2 = document.getElementById('admin-newcust-disc');
+    if (c1 && document.activeElement !== c1) c1.value = customerDiscountPerPcs;
+    if (c2 && document.activeElement !== c2) c2.value = newCustomerDiscountPerPcs;
+}
+
+function saveCustomerDiscountSettings() {
+    const c1 = document.getElementById('admin-cust-disc');
+    const c2 = document.getElementById('admin-newcust-disc');
+    if (c1) { customerDiscountPerPcs = Math.max(0, parseInt(c1.value) || 0); safeLocalStorageSet('ilham_custDisc', customerDiscountPerPcs); }
+    if (c2) { newCustomerDiscountPerPcs = Math.max(0, parseInt(c2.value) || 0); safeLocalStorageSet('ilham_newCustDisc', newCustomerDiscountPerPcs); }
+    renderAffiliateCard();
+    clearTimeout(window._saveDiscTimer);
+    window._saveDiscTimer = setTimeout(() => { if (typeof saveToCloud === 'function') saveToCloud(); }, 800);
 }
 
 function saveAffiliateSettings() {
@@ -389,7 +407,6 @@ function saveAffiliateSettings() {
         safeLocalStorageSet('ilham_affVoucher', affiliateVoucherValue);
     }
     renderAffiliateCard();
-    if (typeof updateCartTotals === 'function') updateCartTotals();
     clearTimeout(window._saveAffTimer);
     window._saveAffTimer = setTimeout(() => { if (typeof saveToCloud === 'function') saveToCloud(); }, 800);
 }

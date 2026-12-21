@@ -517,11 +517,11 @@
                         <span id="display-total-qty" class="font-bold text-slate-900 text-sm">0 Pcs</span>
                     </div>
                     <div id="customer-discount-row" class="hidden flex justify-between items-center text-xs text-emerald-700 font-medium border-b border-emerald-200/60 pb-2">
-                        <span>Diskon Khusus Pelanggan:</span>
+                        <span id="customer-discount-label">Diskon Khusus Pelanggan:</span>
                         <span id="display-customer-discount-val" class="font-bold">- Rp 0</span>
                     </div>
                     <div id="discount-row" class="hidden flex justify-between items-center text-xs text-emerald-700 font-medium border-b border-emerald-200/60 pb-2">
-                        <span>Diskon Pesanan Besar (10%):</span>
+                        <span>Diskon Event Spesial:</span>
                         <span id="display-discount-val" class="font-bold">- Rp 0</span>
                     </div>
                     <div id="voucher-box" class="hidden bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-900">
@@ -629,7 +629,7 @@
                         <input type="number" id="admin-newcust-disc" min="0" step="50" value="150" oninput="saveCustomerDiscountSettings()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
                     </div>
                 </div>
-                <span class="block text-[9px] text-slate-500">Hanya untuk produk bernama "Tas ..." (Kartu Nama &amp; Nota tidak kena). Customer baru dari link referral memakai tarif yang lebih besar di PO pertamanya; keduanya tidak ditumpuk.</span>
+                <span class="block text-[9px] text-slate-500">Hanya untuk produk bernama "Tas ..." (Kartu Nama &amp; Nota tidak kena). Berlaku untuk order di bawah 1.000 pcs; mulai 1.000 pcs otomatis memakai diskon 10% saja (tidak ditumpuk). Customer baru dari link referral memakai tarif yang lebih besar di PO pertamanya.</span>
             </div>
 
             <!-- PENGATURAN PROGRAM AFILIASI -->

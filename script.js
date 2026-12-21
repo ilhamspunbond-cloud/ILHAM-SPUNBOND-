@@ -39,7 +39,9 @@ let ownerWaNumber = "6289630539563";
 let extraColorPrice = 400;
 let currentAdminEventDiscount = 0;
 let affiliateCommissionPercent = 10;   // komisi afiliasi (%), bisa diubah di panel admin
-let affiliateVoucherValue = 30000;     // nilai voucher per transaksi (Rp), bisa diubah di panel admin
+let affiliateVoucherValue = 30000;
+let customerDiscountPerPcs = 150;      // diskon khusus pelanggan terdaftar (Rp per pcs, khusus tas spunbond)
+let newCustomerDiscountPerPcs = 150;   // diskon customer baru via link referral (Rp per pcs, PO pertama)     // nilai voucher per transaksi (Rp), bisa diubah di panel admin
 
 let brandLogoUrl = "";
 let customStampUrl = "";
@@ -140,6 +142,8 @@ try {
     if(localStorage.getItem('ilham_adminEventDiscount')) currentAdminEventDiscount = parseInt(localStorage.getItem('ilham_adminEventDiscount')) || 0;
     if(localStorage.getItem('ilham_originCityId')) originCityId = localStorage.getItem('ilham_originCityId');
     if(localStorage.getItem('ilham_affPercent') !== null) affiliateCommissionPercent = parseFloat(localStorage.getItem('ilham_affPercent'));
+    if(localStorage.getItem('ilham_custDisc') !== null) customerDiscountPerPcs = parseInt(localStorage.getItem('ilham_custDisc')) || 0;
+    if(localStorage.getItem('ilham_newCustDisc') !== null) newCustomerDiscountPerPcs = parseInt(localStorage.getItem('ilham_newCustDisc')) || 0;
     if(localStorage.getItem('ilham_affVoucher') !== null) affiliateVoucherValue = parseInt(localStorage.getItem('ilham_affVoucher')) || 0;
     if(localStorage.getItem('ilham_storeName')) storeName = localStorage.getItem('ilham_storeName');
     if(localStorage.getItem('ilham_storeAddress')) storeAddress = localStorage.getItem('ilham_storeAddress');
@@ -170,7 +174,7 @@ async function saveToCloud() {
             const { doc, setDoc } = window.firebaseDeps;
             await setDoc(doc(window.firebaseDb, "config", "master"), {
                 bagModels, bankAccounts, bagColors, inkColors, dtfOptions,
-                extraColorPrice, currentAdminEventDiscount, affiliateCommissionPercent, affiliateVoucherValue, originCityId, storeName, storeAddress,
+                extraColorPrice, currentAdminEventDiscount, affiliateCommissionPercent, affiliateVoucherValue, customerDiscountPerPcs, newCustomerDiscountPerPcs, originCityId, storeName, storeAddress,
                 storePhone, storeEmail, pdfPassword, ownerWaNumber,
                 brandLogoUrl, customStampUrl, adminSignatureUrl,
                 knowledgeFaq: typeof knowledgeFaq !== 'undefined' ? knowledgeFaq : [],
@@ -1108,7 +1112,14 @@ function updateLivePricePreview() {
     }
     
     if(priceLabel) {
-        priceLabel.textContent = `Rp ${unitPrice.toLocaleString('id-ID')} /pcs (Total: Rp ${subtotal.toLocaleString('id-ID')})`;
+        const selModel = bagModels[document.getElementById('bag-model-select')?.value || 0] || bagModels[0];
+        const eligibleModel = !!(selModel && isCustomerDiscountEligible(selModel.name));
+        const disc = !eligibleModel ? 0 : (qty >= 1000 ? unitPrice * 0.10 : Math.min(getCustomerDiscountPerPcs(), unitPrice));
+        if(disc > 0) {
+            priceLabel.innerHTML = `<s class="text-slate-400 font-normal">Rp ${unitPrice.toLocaleString('id-ID')}</s> Rp ${Math.round(unitPrice - disc).toLocaleString('id-ID')} /pcs <span class="text-[10px] text-amber-700 font-semibold">(${qty >= 1000 ? 'diskon 10%' : 'hemat Rp ' + Math.round(disc).toLocaleString('id-ID') + '/pcs'} • Total: Rp ${Math.round((unitPrice - disc) * qty).toLocaleString('id-ID')})</span>`;
+        } else {
+            priceLabel.textContent = `Rp ${unitPrice.toLocaleString('id-ID')} /pcs (Total: Rp ${subtotal.toLocaleString('id-ID')})`;
+        }
     }
 }
 
@@ -1249,7 +1260,12 @@ function renderCartItems() {
         return;
     }
 
+    const cartFin = computeCartFinancials();
     cartItems.forEach((item, index) => {
+        const dt = cartFin.itemDetails[index];
+        const priceLine = dt.discountPerPcs > 0
+            ? `${item.qty} Pcs x <s class="text-slate-400 font-normal">Rp ${item.unitPrice.toLocaleString('id-ID')}</s> <b>Rp ${Math.round(dt.unitFinal).toLocaleString('id-ID')}</b> = Rp ${Math.round(dt.subtotalFinal).toLocaleString('id-ID')}`
+            : `${item.qty} Pcs x Rp ${item.unitPrice.toLocaleString('id-ID')} = Rp ${item.subtotal.toLocaleString('id-ID')}`;
         container.innerHTML += `
             <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs gap-2">
                 <div class="flex items-center gap-2.5 overflow-hidden">
@@ -1258,7 +1274,7 @@ function renderCartItems() {
                         <div class="font-bold text-slate-800 truncate">${item.model} (${item.size})</div>
                         <div class="text-[11px] text-slate-500">Warna: ${item.color} | ${item.method}</div>
                         <div class="text-[10px] text-amber-700">${item.inkNote || ''}</div>
-                        <div class="text-[11px] font-semibold text-emerald-700">${item.qty} Pcs x Rp ${item.unitPrice.toLocaleString('id-ID')} = Rp ${item.subtotal.toLocaleString('id-ID')}</div>
+                        <div class="text-[11px] font-semibold text-emerald-700">${priceLine}</div>
                     </div>
                 </div>
                 <button type="button" onclick="removeCartItem(${index})" class="text-rose-600 font-bold p-2 cursor-pointer flex-shrink-0">🗑️</button>
@@ -1303,19 +1319,78 @@ function todayDateOnly() {
     return new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+
+// ==========================================
+// DISKON KHUSUS PELANGGAN (Rp per pcs, hanya tas spunbond)
+// ==========================================
+function isCustomerDiscountEligible(modelName) {
+    const m = (typeof bagModels !== 'undefined' ? bagModels : []).find(x => x.name === modelName);
+    if (m && m.noCustomerDiscount === true) return false;
+    const n = String(modelName || '').toLowerCase();
+    if (/kartu|nota|stiker|sticker|brosur|banner/.test(n)) return false;   // produk non-tas tidak kena diskon
+    return /\btas\b/.test(n);
+}
+
+function getCustomerDiscountPerPcs() {
+    if (!customerProfile || !customerProfile.wa) return 0;           // belum jadi pelanggan terdaftar
+    let rate = Number(customerDiscountPerPcs) || 0;
+    // customer baru lewat link referral: belum ada PO lunas -> pakai tarif customer baru bila lebih besar
+    const isNewReferred = !!customerProfile.referredBy && (typeof myAffiliate !== 'undefined') && myAffiliate && (myAffiliate.paidOrders || 0) === 0;
+    if (isNewReferred) rate = Math.max(rate, Number(newCustomerDiscountPerPcs) || 0);
+    return Math.max(0, rate);
+}
+
+// Gambar harga dicoret (harga normal) + harga setelah diskon di PDF
+function drawStrikePrice(pdf, x, y, original, final) {
+    const fmt = (n) => "Rp " + Math.round(n).toLocaleString('id-ID');
+    if (!(final < original)) { pdf.text(fmt(final), x, y); return; }
+    const size = pdf.getFontSize();
+    pdf.setFontSize(Math.max(6.5, size - 1.5));
+    pdf.setTextColor(130, 130, 130);
+    pdf.text(fmt(original), x, y);
+    const w = pdf.getTextWidth(fmt(original));
+    let prevDraw = null; try { prevDraw = pdf.getDrawColor(); } catch (e) {}
+    pdf.setDrawColor(130, 130, 130);
+    pdf.setLineWidth(0.2);
+    pdf.line(x, y - 0.9, x + w, y - 0.9);
+    if (prevDraw) { try { pdf.setDrawColor(prevDraw); } catch (e) {} }
+    pdf.setFontSize(size);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(fmt(final), x, y + 4.2);
+}
+
 // Satu sumber hitungan total (dipakai keranjang, invoice customer, dan simpan PO)
 function computeCartFinancials() {
-    let totalQty = 0, grandSubtotal = 0, totalWeightGrams = 0;
+    let totalQty = 0, totalWeightGrams = 0, grandSubtotalOriginal = 0, grandSubtotal = 0, eligibleQty = 0;
     cartItems.forEach(item => {
         totalQty += item.qty;
-        grandSubtotal += item.subtotal;
+        grandSubtotalOriginal += item.subtotal;
+        if (isCustomerDiscountEligible(item.model)) eligibleQty += item.qty;
         const modelObj = bagModels.find(m => m.name === item.model);
         const sizeObj = modelObj?.sizes?.find(s => s.name === item.size);
         totalWeightGrams += ((sizeObj?.weight || 40) * item.qty);
     });
-    const qtyDiscount = totalQty >= 1000 ? grandSubtotal * 0.10 : 0;
-    const eventDiscount = currentAdminEventDiscount || 0;
-    const totalDiscount = Math.min(qtyDiscount + eventDiscount, grandSubtotal);
+
+    // Aturan diskon (TIDAK ditumpuk): tas >= 1.000 pcs -> diskon 10%; di bawah itu -> potongan Rp per pcs
+    const custRate = getCustomerDiscountPerPcs();
+    const mode = eligibleQty >= 1000 ? 'qty10' : (custRate > 0 ? 'rate' : 'none');
+    let customerDiscountTotal = 0;
+    const itemDetails = cartItems.map(item => {
+        const eligible = isCustomerDiscountEligible(item.model);
+        let disc = 0;
+        if (eligible && mode === 'qty10') disc = item.unitPrice * 0.10;
+        else if (eligible && mode === 'rate') disc = Math.min(custRate, item.unitPrice);
+        const unitFinal = item.unitPrice - disc;
+        const subtotalFinal = unitFinal * item.qty;
+        grandSubtotal += subtotalFinal;
+        customerDiscountTotal += disc * item.qty;
+        return { discountPerPcs: disc, unitFinal, subtotalOriginal: item.subtotal, subtotalFinal };
+    });
+    const discountLabel = mode === 'qty10' ? 'Diskon Pesanan Besar (10%)'
+        : (mode === 'rate' ? `Diskon Khusus Pelanggan (Rp ${custRate.toLocaleString('id-ID')}/pcs)` : '');
+    const qtyDiscount = mode === 'qty10' ? customerDiscountTotal : 0;
+
+    const totalDiscount = Math.min(currentAdminEventDiscount || 0, grandSubtotal);   // diskon event admin (flat)
     const afterDisc = grandSubtotal - totalDiscount;
     const rawVoucher = (typeof getVoucherDiscountForCart === 'function') ? getVoucherDiscountForCart() : 0;
     const voucherDiscount = Math.max(0, Math.min(rawVoucher, afterDisc));
@@ -1323,15 +1398,25 @@ function computeCartFinancials() {
     const region = getShippingRegion();
     const grandTotal = netGoods + selectedShippingCost;
     const dpVal = region === 'luar' ? grandTotal * 0.50 : 0;
-    return { totalQty, grandSubtotal, totalWeightGrams, qtyDiscount, totalDiscount, voucherDiscount, netGoods, region, grandTotal, dpVal };
+    return { itemDetails, mode, discountLabel, grandSubtotalOriginal, customerDiscountTotal, totalQty, grandSubtotal, totalWeightGrams, qtyDiscount, totalDiscount, voucherDiscount, netGoods, region, grandTotal, dpVal };
 }
 
 async function updateCartTotals() {
-    const { totalQty, totalWeightGrams, totalDiscount, voucherDiscount, region, grandTotal, dpVal } = computeCartFinancials();
+    const { totalQty, totalWeightGrams, totalDiscount, voucherDiscount, customerDiscountTotal, discountLabel, region, grandTotal, dpVal } = computeCartFinancials();
 
     const totalQtyEl = document.getElementById('display-total-qty');
     if(totalQtyEl) totalQtyEl.textContent = totalQty.toLocaleString('id-ID') + " Pcs (" + totalWeightGrams + " gram)";
     
+    if(customerDiscountTotal > 0) {
+        document.getElementById('customer-discount-row')?.classList.remove('hidden');
+        const cdl = document.getElementById('customer-discount-label');
+        if(cdl) cdl.textContent = discountLabel + ':';
+        const cdv = document.getElementById('display-customer-discount-val');
+        if(cdv) cdv.textContent = "- Rp " + Math.round(customerDiscountTotal).toLocaleString('id-ID');
+    } else {
+        document.getElementById('customer-discount-row')?.classList.add('hidden');
+    }
+
     if(totalDiscount > 0) {
         document.getElementById('discount-row')?.classList.remove('hidden');
         const discValEl = document.getElementById('display-discount-val');
@@ -1389,7 +1474,15 @@ function requestAdminLogin() {
             adminView.classList.remove('hidden');
             adminView.scrollIntoView({ behavior: 'smooth' });
             renderAdminPanel();
-            if(typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
+            if(data.customerDiscountPerPcs !== undefined) {
+        customerDiscountPerPcs = parseInt(data.customerDiscountPerPcs) || 0;
+        safeLocalStorageSet('ilham_custDisc', customerDiscountPerPcs);
+    }
+    if(data.newCustomerDiscountPerPcs !== undefined) {
+        newCustomerDiscountPerPcs = parseInt(data.newCustomerDiscountPerPcs) || 0;
+        safeLocalStorageSet('ilham_newCustDisc', newCustomerDiscountPerPcs);
+    }
+    if(typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
             if(typeof loadAffiliateAdmin === 'function') loadAffiliateAdmin();
         }
     } else if (pass !== null) {
@@ -1482,7 +1575,7 @@ function applyCloudData(data) {
 // ==========================================
 async function downloadCustomerInvoicePDF() {
     if(cartItems.length === 0) return alert("Keranjang pesanan masih kosong!");
-    const { totalQty, grandSubtotal, totalDiscount, voucherDiscount, grandTotal, region } = computeCartFinancials();
+    const { totalQty, grandSubtotal, grandSubtotalOriginal, customerDiscountTotal, discountLabel, itemDetails, totalDiscount, voucherDiscount, grandTotal, region } = computeCartFinancials();
     const paymentTypeNote = region === 'jabodetabek' ? 'Wilayah Jabodetabek (Sistem COD / Bayar di Tempat)' : 'Di Luar Jabodetabek (Wajib DP 50% / Pelunasan)';
 
     const { jsPDF } = window.jspdf;
@@ -1556,19 +1649,25 @@ async function downloadCustomerInvoicePDF() {
         pdf.text(descLines, 28, startY + 5.5);
         pdf.text(methodLines, 100, startY + 5.5);
         pdf.text(item.qty + " Pcs", 132, startY + 5.5);
-        pdf.text("Rp " + item.unitPrice.toLocaleString('id-ID'), 152, startY + 5.5);
-        pdf.text("Rp " + item.subtotal.toLocaleString('id-ID'), 176, startY + 5.5);
+        drawStrikePrice(pdf, 152, startY + 5.5, item.unitPrice, itemDetails[idx].unitFinal);
+        pdf.text("Rp " + Math.round(itemDetails[idx].subtotalFinal).toLocaleString('id-ID'), 176, startY + 5.5);
         
         startY += cellHeight;
     });
 
     startY += 6;
     pdf.setFont("helvetica", "bold"); pdf.setFontSize(8.5);
-    pdf.text(`Subtotal Keseluruhan: Rp ${grandSubtotal.toLocaleString('id-ID')}`, 130, startY);
+    pdf.text(`Subtotal Keseluruhan: Rp ${grandSubtotalOriginal.toLocaleString('id-ID')}`, 130, startY);
+    if(customerDiscountTotal > 0) {
+        startY += 6;
+        pdf.setTextColor(10, 153, 100);
+        pdf.text(`${discountLabel}: - Rp ${Math.round(customerDiscountTotal).toLocaleString('id-ID')}`, 130, startY);
+        pdf.setTextColor(15, 23, 42);
+    }
     if(totalDiscount > 0) {
         startY += 6;
         pdf.setTextColor(10, 153, 100);
-        pdf.text(`Total Diskon: - Rp ${Math.round(totalDiscount).toLocaleString('id-ID')}`, 130, startY);
+        pdf.text(`Diskon Event: - Rp ${Math.round(totalDiscount).toLocaleString('id-ID')}`, 130, startY);
         pdf.setTextColor(15, 23, 42);
     }
     if(voucherDiscount > 0) {
@@ -1912,8 +2011,8 @@ async function downloadOwnerInvoicePDF(docId, silent = false) {
         pdf.text(descLines, 28, startY + 5.5);
         pdf.text(methodLines, 100, startY + 5.5);
         pdf.text(item.qty + " Pcs", 132, startY + 5.5);
-        pdf.text("Rp " + item.unitPrice.toLocaleString('id-ID'), 152, startY + 5.5);
-        pdf.text("Rp " + item.subtotal.toLocaleString('id-ID'), 176, startY + 5.5);
+        drawStrikePrice(pdf, 152, startY + 5.5, item.unitPrice, item.unitPriceFinal ?? item.unitPrice);
+        pdf.text("Rp " + Math.round(item.subtotalFinal ?? item.subtotal).toLocaleString('id-ID'), 176, startY + 5.5);
         
         startY += cellHeight;
     });
@@ -1930,6 +2029,11 @@ async function downloadOwnerInvoicePDF(docId, silent = false) {
         } catch(e) {}
     }
 
+    if(o.customerDiscountTotal > 0) {
+        startY += 5;
+        pdf.setFont("helvetica", "normal"); pdf.setFontSize(8);
+        pdf.text(`(Sudah termasuk ${(o.discountLabel || 'diskon pelanggan').toLowerCase()}: Rp ${Math.round(o.customerDiscountTotal).toLocaleString('id-ID')})`, 115, startY);
+    }
     if(o.voucherUsed > 0) {
         startY += 5;
         pdf.setFont("helvetica", "normal"); pdf.setFontSize(8);
@@ -2017,7 +2121,7 @@ async function saveOrderAndSendWhatsApp() {
 
     const orderId = "PO-" + Math.floor(1000 + Math.random() * 9000);
     const F = computeCartFinancials();
-    const { totalQty, grandSubtotal, qtyDiscount, totalDiscount, voucherDiscount, netGoods, grandTotal, region, dpVal } = F;
+    const { totalQty, grandSubtotal, qtyDiscount, totalDiscount, voucherDiscount, netGoods, grandTotal, region, dpVal, customerDiscountTotal, itemDetails, discountLabel } = F;
     const grandSubtotalAfterDisc = grandSubtotal - totalDiscount;
     const affFields = (typeof affiliateOrderFields === 'function') ? affiliateOrderFields(netGoods, voucherDiscount) : {};
 
@@ -2036,7 +2140,9 @@ async function saveOrderAndSendWhatsApp() {
         wa: customerProfile.wa, 
         address: customerProfile.address, // <-- Otomatis menggunakan alamat profil customer
         region: region, 
-        items: cartItems, 
+        items: cartItems.map((it, i) => ({ ...it, discountPerPcs: itemDetails[i].discountPerPcs, unitPriceFinal: itemDetails[i].unitFinal, subtotalFinal: itemDetails[i].subtotalFinal })),
+        customerDiscountTotal: Math.round(customerDiscountTotal),
+        discountLabel: discountLabel || '',
         totalPrice: "Rp " + Math.round(grandTotal).toLocaleString('id-ID'),
         shippingCost: selectedShippingCost,
         courier: selectedCourierName,
@@ -2065,7 +2171,7 @@ async function saveOrderAndSendWhatsApp() {
     try {
         let itemsDetailText = "";
         cartItems.forEach((it, idx) => {
-            itemsDetailText += `\n${idx + 1}. *${it.model} (${it.size})*\n   - Warna: ${it.color}\n   - Cetak: ${it.method}\n   - Qty: ${it.qty} Pcs @Rp ${it.unitPrice.toLocaleString('id-ID')} = *Rp ${it.subtotal.toLocaleString('id-ID')}*`;
+            itemsDetailText += `\n${idx + 1}. *${it.model} (${it.size})*\n   - Warna: ${it.color}\n   - Cetak: ${it.method}\n   - Qty: ${it.qty} Pcs @Rp ${it.unitPrice.toLocaleString('id-ID')}${(it.discountPerPcs > 0) ? ` → *Rp ${Math.round(it.unitPriceFinal).toLocaleString('id-ID')}* (${discountLabel})` : ''} = *Rp ${(it.subtotalFinal ?? it.subtotal).toLocaleString('id-ID')}*`;
         });
 
         let paymentInstruction = region === 'jabodetabek' 
