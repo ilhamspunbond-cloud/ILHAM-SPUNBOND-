@@ -90,8 +90,10 @@ async function ensureAffiliateAccount() {
             const d = snap.data();
             if (d.wa && normalizeWaNumber(d.wa) !== myWa) code = null;   // kode dipakai orang lain -> buat baru
             else {
-                await setDoc(doc(db, 'affiliates', code),
-                    { name: customerProfile.name, store: customerProfile.store || '', wa: customerProfile.wa }, { merge: true });
+                await setDoc(doc(db, 'affiliates', code), {
+                    name: customerProfile.name, store: customerProfile.store || '', wa: customerProfile.wa,
+                    waNorm: myWa, title: customerProfile.title || 'Bosku', address: customerProfile.address || ''
+                }, { merge: true });
                 return code;
             }
         }
@@ -103,6 +105,9 @@ async function ensureAffiliateAccount() {
         name: customerProfile.name,
         store: customerProfile.store || '',
         wa: customerProfile.wa,
+        waNorm: myWa,
+        title: customerProfile.title || 'Bosku',
+        address: customerProfile.address || '',
         referredBy: customerProfile.referredBy || '',
         createdAt: Date.now(),
         commissionBalance: 0,
@@ -454,6 +459,123 @@ async function payAffiliateCommission(code) {
         alert('Gagal mencatat pembayaran komisi. Coba lagi.');
     }
     loadAffiliateAdmin();
+}
+
+// ---------- Masuk dengan nomor WA (akun yang sudah didaftarkan) ----------
+async function findAffiliateByWa(wa) {
+    const ok = await waitForFirebaseAff(8000);
+    if (!ok) throw new Error('Firebase belum terhubung');
+    const { collection, query, where, getDocs } = window.firebaseDeps;
+    const col = collection(window.firebaseDb, 'affiliates');
+    const norm = normalizeWaNumber(wa);
+    const pick = (snap) => { let r = null; snap.forEach(d => { if (!r) r = d.data(); }); return r; };
+
+    let found = pick(await getDocs(query(col, where('waNorm', '==', norm))));
+    if (found) return found;
+    // akun lama yang belum punya field waNorm: cari berdasarkan variasi format nomor
+    const variants = [...new Set([String(wa).trim(), norm, '+' + norm, '0' + norm.slice(2)])];
+    return pick(await getDocs(query(col, where('wa', 'in', variants))));
+}
+
+function setLoginMsg(text, isError) {
+    const el = document.getElementById('login-msg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('hidden', !text);
+    el.classList.toggle('text-rose-600', !!isError);
+}
+
+function showRegisterForm() {
+    document.getElementById('onboard-register-section')?.classList.remove('hidden');
+    document.getElementById('show-register-btn')?.classList.add('hidden');
+}
+
+async function loginWithWa() {
+    const input = document.getElementById('login-wa');
+    const btn = document.getElementById('login-btn');
+    const wa = (input?.value || '').trim();
+    if (normalizeWaNumber(wa).length < 9) return setLoginMsg('Masukkan nomor WhatsApp yang valid, ya.', true);
+    setLoginMsg('Mencari akun Anda…');
+    if (btn) btn.disabled = true;
+    try {
+        const acc = await findAffiliateByWa(wa);
+        if (!acc) {
+            setLoginMsg('Nomor ini belum terdaftar. Silakan daftar baru di bawah, atau hubungi admin agar nomor Anda didaftarkan.', true);
+            showRegisterForm();
+            return;
+        }
+        customerProfile = {
+            title: acc.title || 'Bosku',
+            name: acc.name,
+            wa: acc.wa || wa,
+            address: acc.address || '',
+            store: acc.store || '',
+            affCode: acc.code,
+            referredBy: acc.referredBy || ''
+        };
+        safeLocalStorageSet('ilham_customerProfile', JSON.stringify(customerProfile));
+        localStorage.removeItem('ilham_pendingRef');
+        document.getElementById('onboarding-modal')?.classList.add('hidden');
+        updateUIWithProfile();
+        loadCustomerProfileToOrder();
+        startMyAffiliateSync();
+        renderAffiliateCard();
+        if (typeof speakAiGreeting === 'function') speakAiGreeting();
+        if (!customerProfile.address) {
+            alert('Selamat datang kembali! Alamat pengiriman Anda belum terisi, silakan lengkapi dulu di profil.');
+            openProfileModal();
+        }
+    } catch (e) {
+        console.error(e);
+        setLoginMsg('Gagal terhubung ke server. Periksa internet Anda lalu coba lagi.', true);
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function logoutCustomer() {
+    if (!confirm('Keluar dari akun ini? Data akun tetap tersimpan, Anda bisa masuk lagi dengan nomor WhatsApp.')) return;
+    try {
+        localStorage.removeItem('ilham_customerProfile');
+        localStorage.removeItem('ilham_pendingRef');
+    } catch (e) {}
+    location.reload();
+}
+
+// ---------- Admin: daftarkan customer ----------
+async function adminRegisterCustomer() {
+    const val = (id) => (document.getElementById(id)?.value || '').trim();
+    const name = val('reg-name'), store = val('reg-store'), wa = val('reg-wa'), address = val('reg-address');
+    if (!name || normalizeWaNumber(wa).length < 9) return alert('Nama dan nomor WhatsApp wajib diisi dengan benar.');
+    const ok = await waitForFirebaseAff(6000);
+    if (!ok) return alert('Firebase belum terhubung, coba lagi.');
+    try {
+        const { doc, setDoc } = window.firebaseDeps;
+        const db = window.firebaseDb;
+        const existing = await findAffiliateByWa(wa);
+        if (existing) {
+            const patch = { waNorm: normalizeWaNumber(wa) };
+            if (name) patch.name = name;
+            if (store) patch.store = store;
+            if (address) patch.address = address;
+            await setDoc(doc(db, 'affiliates', existing.code), patch, { merge: true });
+            alert(`Nomor ini sudah terdaftar dengan kode ${existing.code}. Data nama/toko/alamat sudah diperbarui.`);
+        } else {
+            const code = await generateUniqueAffiliateCode(store || name);
+            await setDoc(doc(db, 'affiliates', code), {
+                code, name, store, wa, waNorm: normalizeWaNumber(wa), title: 'Bosku', address,
+                referredBy: '', createdAt: Date.now(), createdBy: 'admin',
+                commissionBalance: 0, commissionEarnedTotal: 0, commissionPaidTotal: 0,
+                referralOrders: 0, referredCustomers: 0, voucherCount: 0
+            });
+            alert(`Customer terdaftar! Kode afiliasi: ${code}\nCustomer tinggal masuk dengan nomor WhatsApp-nya.`);
+        }
+        ['reg-name', 'reg-store', 'reg-wa', 'reg-address'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        loadAffiliateAdmin();
+    } catch (e) {
+        console.error(e);
+        alert('Gagal mendaftarkan customer. Cek koneksi / aturan Firestore.');
+    }
 }
 
 // ---------- Init ----------

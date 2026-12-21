@@ -23,7 +23,7 @@
     <!-- Firebase SDK v10 -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy, where, increment, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCb7WE1y5x6mLYYy56L",
@@ -40,7 +40,7 @@
             const db = getFirestore(app);
 
             window.firebaseDb = db;
-            window.firebaseDeps = { doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy, increment, runTransaction };
+            window.firebaseDeps = { doc, setDoc, getDoc, onSnapshot, collection, getDocs, deleteDoc, query, orderBy, where, increment, runTransaction };
 
             if(window.initCloudSync) {
                 window.initCloudSync();
@@ -79,14 +79,24 @@
 
     <!-- MODAL ONBOARDING / SELAMAT DATANG AWAL -->
     <div id="onboarding-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3">
-        <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl space-y-4 border border-emerald-100">
+        <div class="bg-white w-full max-w-md max-h-[92vh] overflow-y-auto rounded-3xl p-5 shadow-2xl space-y-4 border border-emerald-100">
             <div class="text-center space-y-1">
                 <div class="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-2xl mx-auto flex items-center justify-center text-xl font-bold shadow-inner">🛍️</div>
                 <h2 class="text-lg font-extrabold text-slate-900">Selamat Datang di ILHAM SPUNBOND!</h2>
-                <p class="text-xs text-slate-500">Silakan lengkapi data diri Anda agar sistem & AI kami bisa melayani dengan personal.</p>
+                <p class="text-xs text-slate-500">Masuk dengan nomor WhatsApp Anda, atau daftar baru bila belum punya akun.</p>
                 <div id="onboard-ref-note" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2"></div>
             </div>
 
+
+            <div id="onboard-login-box" class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
+                <label class="block text-xs font-bold text-emerald-900">Sudah terdaftar? Masuk dengan nomor WhatsApp</label>
+                <input type="tel" id="login-wa" placeholder="Cth: 08123456789 atau +628123456789" onkeypress="if(event.key==='Enter') loginWithWa()" class="w-full bg-white border border-emerald-300 rounded-xl p-3 text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500">
+                <button type="button" id="login-btn" onclick="loginWithWa()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow-lg text-xs cursor-pointer active:scale-95">Masuk ke Aplikasi 🚀</button>
+                <p id="login-msg" class="hidden text-[11px] text-slate-600 leading-relaxed"></p>
+            </div>
+            <button type="button" id="show-register-btn" onclick="showRegisterForm()" class="w-full text-xs font-semibold text-slate-500 hover:text-emerald-700 underline cursor-pointer py-1">Belum punya akun? Daftar baru</button>
+
+            <div id="onboard-register-section" class="hidden space-y-4">
             <div class="space-y-3 text-xs">
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Pilih Gelar Panggilan Anda</label>
@@ -123,8 +133,9 @@
             </div>
 
             <button type="button" onclick="submitOnboarding()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl shadow-lg transition cursor-pointer text-xs active:scale-95">
-                Mulai Masuk Aplikasi 🚀
+                Daftar &amp; Mulai Masuk Aplikasi 🚀
             </button>
+            </div>
         </div>
     </div>
 
@@ -159,6 +170,7 @@
                     <textarea id="edit-address" rows="3" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 outline-none"></textarea>
                 </div>
                 <button type="button" onclick="saveCustomerProfile()" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-xl cursor-pointer">Simpan Perubahan Profil</button>
+                <button type="button" onclick="logoutCustomer()" class="w-full bg-slate-100 hover:bg-rose-50 text-rose-600 font-semibold py-2.5 rounded-xl text-xs cursor-pointer border border-slate-200">Keluar / Ganti Akun</button>
             </div>
         </div>
     </div>
@@ -169,9 +181,14 @@
         <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-slate-900 text-white p-5 rounded-3xl shadow-xl text-center flex flex-col items-center justify-center relative overflow-hidden border border-emerald-700/50">
             <div class="absolute -right-10 -top-10 w-32 h-32 bg-emerald-500/20 rounded-full blur-2xl pointer-events-none"></div>
             
-            <button type="button" onclick="openProfileModal()" class="absolute top-3 right-3 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
-                <span>👤</span> <span id="header-profile-name">Profil</span>
-            </button>
+            <div class="absolute top-3 right-3 flex items-center gap-1.5">
+                <button type="button" onclick="openProfileModal()" class="bg-white/10 hover:bg-white/20 border border-white/20 text-white px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                    <span>👤</span> <span id="header-profile-name">Profil</span>
+                </button>
+                <button type="button" onclick="logoutCustomer()" title="Keluar / Ganti Akun" class="bg-rose-500/20 hover:bg-rose-500/40 border border-rose-300/40 text-white px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1 cursor-pointer">
+                    <span>🚪</span> <span>Keluar</span>
+                </button>
+            </div>
 
             <div class="mb-3 bg-white p-3.5 rounded-2xl shadow-2xl border-2 border-emerald-400/40 flex items-center justify-center min-h-[75px] min-w-[75px] max-w-[110px]">
                 <img id="app-launcher-logo" src="logo.png" alt="Logo" class="max-h-14 w-auto object-contain">
@@ -609,6 +626,16 @@
                     </div>
                 </div>
                 <span class="block text-[9px] text-slate-500">Komisi dihitung dari nilai barang setelah diskon (tanpa ongkir) dan masuk saat PO berstatus LUNAS. Perubahan hanya berlaku untuk PO baru.</span>
+                <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-700 space-y-2">
+                    <span class="block text-[11px] font-semibold text-slate-300">➕ Daftarkan Customer (langsung punya akun &amp; kode afiliasi)</span>
+                    <div class="grid grid-cols-2 gap-2">
+                        <input type="text" id="reg-name" placeholder="Nama customer" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none">
+                        <input type="text" id="reg-store" placeholder="Nama toko / brand" class="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none">
+                    </div>
+                    <input type="tel" id="reg-wa" placeholder="Nomor WhatsApp (08... / +62...)" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none">
+                    <textarea id="reg-address" rows="2" placeholder="Alamat pengiriman lengkap" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none"></textarea>
+                    <button type="button" onclick="adminRegisterCustomer()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded-lg text-[11px] cursor-pointer">Simpan Customer</button>
+                </div>
                 <div class="flex items-center justify-between">
                     <span class="text-[11px] font-semibold text-slate-300">Daftar Member Afiliasi</span>
                     <button type="button" onclick="loadAffiliateAdmin()" class="text-[10px] text-amber-300 underline cursor-pointer">🔄 Muat ulang</button>
