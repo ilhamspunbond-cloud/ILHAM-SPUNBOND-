@@ -175,7 +175,7 @@
         </div>
     </div>
 
-    <div class="max-w-md mx-auto p-3 sm:p-5 space-y-4">
+    <div class="max-w-md mx-auto p-3 sm:p-5 pb-28 space-y-4">
         
         <!-- APP LAUNCHER HEADER -->
         <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-slate-900 text-white p-5 rounded-3xl shadow-xl text-center flex flex-col items-center justify-center relative overflow-hidden border border-emerald-700/50">
@@ -203,6 +203,7 @@
             <p id="welcome-greeting-text" class="text-xs text-emerald-200/90 mt-0.5 font-medium">Sistem Pemesanan Custom Tas Spunbond & Sablon</p>
         </div>
 
+        <div id="cust-sec-ai" class="cust-section hidden">
         <!-- 🎙️🤖 VOICE AI ASISTEN & OMNI-CONTEXT REALTIME CHAT -->
         <div class="bg-white p-4 rounded-2xl shadow-md border border-emerald-200 space-y-3">
             <div class="flex items-center justify-between border-b border-slate-100 pb-2">
@@ -228,7 +229,9 @@
                 <button type="button" id="mic-btn" onclick="toggleVoiceInput()" class="bg-amber-500 hover:bg-amber-600 text-white font-semibold px-3 py-2.5 rounded-xl text-xs cursor-pointer flex-shrink-0" title="Ngomong pakai suara">🎤</button>
             </div>
         </div>
+        </div>
 
+        <div id="cust-sec-afiliasi" class="cust-section hidden">
         <!-- 🤝 PROGRAM AFILIASI & REWARD -->
         <div id="affiliate-card" class="bg-white p-4 rounded-2xl shadow-md border border-amber-200 space-y-3">
             <div class="flex items-center justify-between border-b border-slate-100 pb-2">
@@ -287,7 +290,29 @@
                 </ul>
             </details>
         </div>
+        </div>
 
+        <!-- 👤 AKUN SAYA -->
+        <div id="cust-sec-akun" class="cust-section hidden space-y-3">
+            <div class="bg-white p-4 rounded-2xl shadow-md border border-slate-200 space-y-3">
+                <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5 border-b border-slate-100 pb-2"><span>👤</span> Akun Saya</h3>
+                <dl class="text-xs space-y-2">
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Nama</dt><dd id="acc-name" class="font-semibold text-slate-800 text-right">-</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Toko / Brand</dt><dd id="acc-store" class="font-semibold text-slate-800 text-right">-</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">WhatsApp</dt><dd id="acc-wa" class="font-semibold text-slate-800 text-right">-</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Alamat</dt><dd id="acc-address" class="font-medium text-slate-700 text-right max-w-[60%]">-</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Kode Afiliasi</dt><dd id="acc-code" class="font-bold text-amber-800 text-right">-</dd></div>
+                    <div class="flex justify-between gap-3"><dt class="text-slate-500">Diskon Pelanggan</dt><dd id="acc-discount" class="font-semibold text-emerald-700 text-right max-w-[60%]">-</dd></div>
+                </dl>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+                <button type="button" onclick="openProfileModal()" class="bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-center cursor-pointer shadow-sm"><div class="text-xl">✏️</div><div class="text-xs font-bold text-slate-700 mt-1">Edit Profil</div></button>
+                <button type="button" onclick="contactAdminWhatsApp()" class="bg-white hover:bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-center cursor-pointer shadow-sm"><div class="text-xl">💬</div><div class="text-xs font-bold text-slate-700 mt-1">Hubungi Admin</div></button>
+                <button type="button" onclick="logoutCustomer()" class="col-span-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-2xl p-3 text-center cursor-pointer"><span class="text-xs font-bold text-rose-700">🚪 Keluar / Ganti Akun</span></button>
+            </div>
+        </div>
+
+        <div id="cust-sec-pesan" class="cust-section">
         <!-- AREA CUSTOMER -->
         <div id="customer-view" class="space-y-4">
             <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
@@ -559,21 +584,16 @@
                 </div>
             </div>
 
-            <!-- TOMBOL KIRIM KE WHATSAPP OWNER -->
-            <button type="button" onclick="saveOrderAndSendWhatsApp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-4 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2.5 transition text-sm cursor-pointer active:scale-95">
-                <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
-                <span>Simpan PO & Kirim Rincian Pesanan ke WhatsApp Owner</span>
-            </button>
-
-            <!-- TOMBOL DOWNLOAD INVOICE PDF -->
-            <button type="button" onclick="downloadCustomerInvoicePDF()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 transition text-sm cursor-pointer active:scale-95">
-                <span>📄🖨️</span> Download Invoice Tagihan (PDF Tabel & Gambar Mockup)
-            </button>
-
-            <!-- TOMBOL BUKA GALERI RIWAYAT PO OWNER -->
-            <button type="button" onclick="verifyAndShowOrderHistory()" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3.5 px-4 rounded-xl shadow-lg flex items-center justify-center gap-2 transition text-sm cursor-pointer active:scale-95">
-                <span>🔐📋</span> Buka Galeri Visual Riwayat PO & Ekspedisi (Terkunci Password)
-            </button>
+            <!-- TOMBOL AKSI PESANAN -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <button type="button" onclick="saveOrderAndSendWhatsApp()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold py-3.5 px-3 rounded-xl shadow-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition">
+                    <span class="text-xl">📨</span><span class="text-xs">Kirim Pesanan<br>via WhatsApp</span>
+                </button>
+                <button type="button" onclick="downloadCustomerInvoicePDF()" class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-3.5 px-3 rounded-xl shadow-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition">
+                    <span class="text-xl">📄</span><span class="text-xs">Download<br>Invoice (PDF)</span>
+                </button>
+            </div>
+        </div>
         </div>
 
         <!-- MODAL RIWAYAT PO & REKAP BULANAN -->
@@ -598,15 +618,104 @@
             </div>
         </div>
 
-        <!-- PANEL ADMIN -->
-        <div id="admin-view" class="hidden bg-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-xl border border-slate-800 space-y-4">
+        <!-- DASBOR ADMIN (pintu rahasia lewat roda gigi di pojok bawah) -->
+        <div id="admin-view" class="hidden fixed inset-0 z-[45] bg-slate-950 text-white overflow-y-auto">
+          <div class="max-w-md mx-auto p-4 pb-10 space-y-4">
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 class="text-sm font-bold text-amber-400 flex items-center gap-2">
-                    <span>⚙️</span> Panel Kontrol Master Admin
+                    <span>⚙️</span> <span id="admin-title">Dasbor Admin</span>
                 </h3>
-                <button type="button" onclick="toggleAdminPanel()" class="text-xs text-slate-400 hover:text-white font-bold px-2 py-1 bg-slate-800 rounded">Tutup [X]</button>
+                <button type="button" onclick="toggleAdminPanel()" class="text-xs text-slate-300 hover:text-white font-bold px-3 py-1.5 bg-slate-800 rounded-lg cursor-pointer">Tutup ✕</button>
             </div>
 
+            <div id="admin-menu-grid" class="grid grid-cols-2 gap-2.5">
+                <button type="button" onclick="showAdminSection('toko')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">🏢</div>
+                    <div class="text-xs font-bold text-white">Toko &amp; Kontak</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Logo, TTD, cap, WhatsApp owner</div>
+                </button>
+                <button type="button" onclick="showAdminSection('kirim')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">📍</div>
+                    <div class="text-xs font-bold text-white">Pengiriman</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Kota asal ongkir</div>
+                </button>
+                <button type="button" onclick="showAdminSection('produk')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">📦</div>
+                    <div class="text-xs font-bold text-white">Produk &amp; Harga</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Model, ukuran, warna, DTF</div>
+                </button>
+                <button type="button" onclick="showAdminSection('diskon')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">🎁</div>
+                    <div class="text-xs font-bold text-white">Diskon</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Pelanggan &amp; event spesial</div>
+                </button>
+                <button type="button" onclick="showAdminSection('afiliasi')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">🤝</div>
+                    <div class="text-xs font-bold text-white">Afiliasi &amp; Customer</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Komisi, voucher, daftar customer</div>
+                </button>
+                <button type="button" onclick="showAdminSection('bank')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">💳</div>
+                    <div class="text-xs font-bold text-white">Rekening Bank</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Info transfer di invoice</div>
+                </button>
+                <button type="button" onclick="showAdminSection('ai')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">🧠</div>
+                    <div class="text-xs font-bold text-white">Asisten AI</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Pengetahuan, kata terlarang, log</div>
+                </button>
+                <button type="button" onclick="showAdminSection('menu')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">🧭</div>
+                    <div class="text-xs font-bold text-white">Menu Customer</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Atur tombol yang tampil</div>
+                </button>
+                <button type="button" onclick="showAdminSection('keamanan')" class="bg-slate-800 hover:bg-slate-700 active:scale-95 border border-slate-700 rounded-2xl p-3.5 text-left cursor-pointer transition">
+                    <div class="text-2xl mb-1">🔐</div>
+                    <div class="text-xs font-bold text-white">Keamanan</div>
+                    <div class="text-[10px] text-slate-400 leading-snug mt-0.5">Kata sandi admin</div>
+                </button>
+                <button type="button" onclick="openOrderHistoryFromAdmin()" class="col-span-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-slate-950 rounded-2xl p-3.5 text-left cursor-pointer transition flex items-center gap-3">
+                    <div class="text-2xl">📋</div>
+                    <div><div class="text-xs font-extrabold">Riwayat PO &amp; Ekspedisi</div><div class="text-[10px] text-slate-800/80">Galeri pesanan, resi, rekap bulanan</div></div>
+                </button>
+            </div>
+
+            <div id="admin-section-wrap" class="hidden space-y-3">
+                <button type="button" onclick="adminBackToMenu()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold py-2.5 rounded-xl cursor-pointer">← Kembali ke Menu Admin</button>
+
+            <div id="admin-sec-toko" class="admin-section hidden space-y-3">
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
+                <label class="block text-xs font-semibold text-amber-300">🖼️ Upload Logo Brand Toko (Auto Transparan)</label>
+                <input type="file" id="admin-brand-logo-upload" accept="image/*" onchange="uploadBrandLogo(event)" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-semibold file:bg-amber-500 file:text-slate-950 cursor-pointer">
+                <div class="flex gap-2 mt-1">
+                    <button type="button" onclick="resetBrandLogo()" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3 py-1.5 rounded-lg text-[10px] cursor-pointer">🗑️ Hapus Logo Brand</button>
+                </div>
+                <div id="brand-upload-status" class="text-[10px] text-slate-400 italic"></div>
+            </div>
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
+                <label class="block text-xs font-semibold text-amber-300">🏅 Upload Gambar Cap / Stempel Lunas (PNG)</label>
+                <input type="file" id="admin-stamp-upload" accept="image/*" onchange="uploadStampImage(event)" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-semibold file:bg-emerald-500 file:text-slate-950 cursor-pointer">
+                <div id="stamp-preview-container" class="mt-2 text-center"></div>
+            </div>
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
+                <label class="block text-xs font-semibold text-amber-300">✍️ Upload Gambar Tanda Tangan Owner (PNG)</label>
+                <input type="file" id="admin-sig-upload" accept="image/*" onchange="uploadAdminSignature(event)" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-semibold file:bg-amber-500 file:text-slate-950 cursor-pointer">
+                <div id="sig-preview-container" class="mt-2 text-center"></div>
+            </div>
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
+                <label class="block text-xs font-semibold text-amber-300">🏢 Data Global Toko</label>
+                <input type="text" id="admin-store-name" placeholder="Nama Toko" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+                <input type="text" id="admin-store-address" placeholder="Alamat Toko" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+                <input type="text" id="admin-store-phone" placeholder="No Telepon / WhatsApp" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+                <input type="text" id="admin-store-email" placeholder="Email Toko" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+            </div>
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-1">
+                <label class="block text-xs font-semibold text-amber-300">📱 Nomor WhatsApp Owner</label>
+                <input type="text" id="admin-wa-number" value="6289630539563" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+            </div>
+            </div>
+
+            <div id="admin-sec-kirim" class="admin-section hidden space-y-3">
             <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
                 <label class="block text-xs font-semibold text-amber-300">📍 Titik Asal Pengiriman (Raja Ongkir)</label>
                 <div>
@@ -615,8 +724,53 @@
                     <span class="text-[9px] text-slate-500">Default Kab. Tangerang: 444. Bisa diubah sewaktu-waktu.</span>
                 </div>
             </div>
+            </div>
 
-            <!-- PENGATURAN DISKON KHUSUS PELANGGAN -->
+            <div id="admin-sec-produk" class="admin-section hidden space-y-3">
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
+                <label class="block text-xs font-semibold text-amber-300">💰 Biaya Tambahan Sablon 2 Warna (Per Pcs)</label>
+                <div class="flex gap-2">
+                    <input type="number" id="admin-extra-color-price" value="400" oninput="saveGlobalConfig()" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none" placeholder="Cth: 400">
+                    <span class="text-xs text-slate-300 self-center">Rupiah / Pcs</span>
+                </div>
+            </div>
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-3">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-semibold text-amber-300">📦 Kelola Model Tas & Ukuran (Edit / Tambah)</label>
+                    <button type="button" onclick="addNewBagModel()" class="bg-amber-500 text-slate-950 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer">➕ Tambah Model Tas</button>
+                </div>
+                <div id="model-admin-container" class="space-y-3 max-h-64 overflow-y-auto pr-1"></div>
+            </div>
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
+                <label class="block text-xs font-semibold text-amber-300">🏷️ Kelola Ukuran & Harga Stiker DTF</label>
+                <div id="dtf-admin-container" class="space-y-1.5 max-h-32 overflow-y-auto pr-1"></div>
+                <div class="flex gap-1.5 mt-2">
+                    <input type="text" id="new-dtf-name" placeholder="Ukuran DTF" class="flex-1 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
+                    <input type="number" id="new-dtf-price" placeholder="Harga" class="w-24 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
+                    <button type="button" onclick="addDtfOption()" class="bg-amber-500 text-slate-950 px-3 py-2 rounded-lg text-[11px] font-semibold cursor-pointer">Tambah</button>
+                </div>
+            </div>
+            <div class="border-t border-slate-800 pt-3">
+                <label class="block text-xs font-semibold text-amber-300 mb-1">Kelola Warna Tinta Sablon Manual</label>
+                <div class="flex gap-2 mb-2">
+                    <input type="text" id="new-ink-name" placeholder="Nama Warna Tinta" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+                    <input type="color" id="new-ink-hex" value="#000000" class="w-11 h-10 bg-slate-800 border border-slate-700 rounded-xl cursor-pointer p-1">
+                    <button type="button" onclick="addInkColor()" class="bg-amber-500 text-slate-950 font-semibold px-3 py-2 rounded-xl text-xs cursor-pointer">Tambah</button>
+                </div>
+                <div id="ink-list-container" class="space-y-1.5 max-h-28 overflow-y-auto pr-1"></div>
+            </div>
+            <div class="border-t border-slate-800 pt-3">
+                <label class="block text-xs font-semibold text-amber-300 mb-1">Warna Kain Tas</label>
+                <div class="flex gap-2 mb-2">
+                    <input type="text" id="new-color-name" placeholder="Nama Warna" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+                    <input type="color" id="new-color-hex" value="#0d9488" class="w-11 h-10 bg-slate-800 border border-slate-700 rounded-xl cursor-pointer p-1">
+                    <button type="button" onclick="addBagColor()" class="bg-amber-500 text-slate-950 font-semibold px-3 py-2 rounded-xl text-xs cursor-pointer">Tambah</button>
+                </div>
+                <div id="color-list-container" class="space-y-1.5 max-h-28 overflow-y-auto pr-1"></div>
+            </div>
+            </div>
+
+            <div id="admin-sec-diskon" class="admin-section hidden space-y-3">
             <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-3">
                 <label class="block text-xs font-semibold text-amber-300">🎁 Diskon Khusus Pelanggan (per pcs, khusus tas spunbond)</label>
                 <div class="grid grid-cols-2 gap-2">
@@ -631,8 +785,16 @@
                 </div>
                 <span class="block text-[9px] text-slate-500">Hanya untuk produk bernama "Tas ..." (Kartu Nama &amp; Nota tidak kena). Berlaku untuk order di bawah 1.000 pcs; mulai 1.000 pcs otomatis memakai diskon 10% saja (tidak ditumpuk). Customer baru dari link referral memakai tarif yang lebih besar di PO pertamanya.</span>
             </div>
+            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
+                <label class="block text-xs font-semibold text-amber-300">🎉 Pengaturan Diskon Event Spesial (Potongan Harga Rp)</label>
+                <div class="flex gap-2">
+                    <input type="number" id="admin-event-discount-input" value="0" oninput="updateAdminEventDiscount(this.value)" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none" placeholder="Cth: 50000">
+                    <span class="text-xs text-slate-300 self-center">Rupiah (Potongan Total)</span>
+                </div>
+            </div>
+            </div>
 
-            <!-- PENGATURAN PROGRAM AFILIASI -->
+            <div id="admin-sec-afiliasi" class="admin-section hidden space-y-3">
             <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-3">
                 <label class="block text-xs font-semibold text-amber-300">🤝 Program Afiliasi (Komisi &amp; Voucher)</label>
                 <div class="grid grid-cols-2 gap-2">
@@ -662,17 +824,22 @@
                 </div>
                 <div id="affiliate-admin-container" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
             </div>
+            </div>
 
-            <!-- PENGATURAN DISKON EVENT SPESIAL (PINDAH KE DALAM PANEL ADMIN) -->
+            <div id="admin-sec-bank" class="admin-section hidden space-y-3">
             <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">🎉 Pengaturan Diskon Event Spesial (Potongan Harga Rp)</label>
-                <div class="flex gap-2">
-                    <input type="number" id="admin-event-discount-input" value="0" oninput="updateAdminEventDiscount(this.value)" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none" placeholder="Cth: 50000">
-                    <span class="text-xs text-slate-300 self-center">Rupiah (Potongan Total)</span>
+                <label class="block text-xs font-semibold text-amber-300">💳 Kelola Rekening Bank</label>
+                <div id="bank-admin-container" class="space-y-1.5 max-h-32 overflow-y-auto pr-1"></div>
+                <div class="flex flex-col sm:flex-row gap-1.5 mt-2">
+                    <input type="text" id="new-bank-name" placeholder="Bank" class="w-full sm:w-28 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
+                    <input type="text" id="new-bank-acc" placeholder="No Rekening" class="flex-1 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
+                    <input type="text" id="new-bank-owner" placeholder="Atas Nama" class="w-full sm:w-28 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
+                    <button type="button" onclick="addBank()" class="bg-amber-500 text-slate-950 px-3 py-2 rounded-lg text-[11px] font-semibold cursor-pointer">Tambah</button>
                 </div>
             </div>
-            
-            <!-- KNOWLEDGE BASE & AI MEMORY TRAINING -->
+            </div>
+
+            <div id="admin-sec-ai" class="admin-section hidden space-y-3">
             <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-3">
                 <label class="block text-xs font-semibold text-amber-300">🧠 AI Knowledge Base & Opsi Pengulangan Kata</label>
                 <p class="text-[10px] text-slate-400">Atur Kata Tambahan Awal, Kata Kunci, Kata Tambahan Akhir, dan aktifkan/matikan pengulangan kata kunci.</p>
@@ -695,8 +862,6 @@
                     <button type="button" onclick="addKnowledgeFaq()" class="w-full bg-amber-500 text-slate-950 font-semibold py-2 rounded-xl text-xs cursor-pointer">➕ Tambah Ingatan AI Baru</button>
                 </div>
             </div>
-
-            <!-- KELOLA KATA-KATA TERLARANG (BLOCKED WORDS) -->
             <div class="bg-slate-800 p-3 rounded-xl border border-rose-500/30 space-y-3">
                 <label class="block text-xs font-semibold text-rose-300">🚫 Kelola Kata-Kata Terlarang (Filter Kasar)</label>
                 <div id="blocked-words-container" class="flex flex-wrap gap-1.5"></div>
@@ -705,8 +870,6 @@
                     <button type="button" onclick="addBlockedWord()" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3 py-2 rounded-xl text-xs cursor-pointer">Tambah Kata</button>
                 </div>
             </div>
-
-            <!-- LOG PERTANYAAN BELUM TERJAWAB -->
             <div class="bg-slate-800 p-3 rounded-xl border border-rose-500/30 space-y-2">
                 <div class="flex justify-between items-center pt-2">
                     <span class="text-[11px] text-slate-400 font-semibold">Daftar Pertanyaan Customer Belum Terjawab:</span>
@@ -716,122 +879,43 @@
                     <p class="text-[10px] text-slate-500 italic">Belum ada pertanyaan tertinggal.</p>
                 </div>
             </div>
-
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">🖼️ Upload Logo Brand Toko (Auto Transparan)</label>
-                <input type="file" id="admin-brand-logo-upload" accept="image/*" onchange="uploadBrandLogo(event)" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-semibold file:bg-amber-500 file:text-slate-950 cursor-pointer">
-                <div class="flex gap-2 mt-1">
-                    <button type="button" onclick="resetBrandLogo()" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3 py-1.5 rounded-lg text-[10px] cursor-pointer">🗑️ Hapus Logo Brand</button>
-                </div>
-                <div id="brand-upload-status" class="text-[10px] text-slate-400 italic"></div>
             </div>
 
-            <!-- BIAYA TAMBAHAN SABLON 2 WARNA -->
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">💰 Biaya Tambahan Sablon 2 Warna (Per Pcs)</label>
-                <div class="flex gap-2">
-                    <input type="number" id="admin-extra-color-price" value="400" oninput="saveGlobalConfig()" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none" placeholder="Cth: 400">
-                    <span class="text-xs text-slate-300 self-center">Rupiah / Pcs</span>
-                </div>
-            </div>
-
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">🏅 Upload Gambar Cap / Stempel Lunas (PNG)</label>
-                <input type="file" id="admin-stamp-upload" accept="image/*" onchange="uploadStampImage(event)" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-semibold file:bg-emerald-500 file:text-slate-950 cursor-pointer">
-                <div id="stamp-preview-container" class="mt-2 text-center"></div>
-            </div>
-
-            <!-- TANDA TANGAN DIGITAL ADMIN / OWNER -->
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">✍️ Upload Gambar Tanda Tangan Owner (PNG)</label>
-                <input type="file" id="admin-sig-upload" accept="image/*" onchange="uploadAdminSignature(event)" class="w-full text-xs text-slate-400 file:mr-2 file:py-1.5 file:px-2 file:rounded-lg file:border-0 file:text-[10px] file:font-semibold file:bg-amber-500 file:text-slate-950 cursor-pointer">
-                <div id="sig-preview-container" class="mt-2 text-center"></div>
-            </div>
-
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">🏢 Data Global Toko</label>
-                <input type="text" id="admin-store-name" placeholder="Nama Toko" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
-                <input type="text" id="admin-store-address" placeholder="Alamat Toko" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
-                <input type="text" id="admin-store-phone" placeholder="No Telepon / WhatsApp" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
-                <input type="text" id="admin-store-email" placeholder="Email Toko" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
-            </div>
-
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-1">
-                <label class="block text-xs font-semibold text-amber-300">📱 Nomor WhatsApp Owner</label>
-                <input type="text" id="admin-wa-number" value="6289630539563" oninput="saveGlobalConfig()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
-            </div>
-
-            <!-- Kelola Rekening Bank -->
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">💳 Kelola Rekening Bank</label>
-                <div id="bank-admin-container" class="space-y-1.5 max-h-32 overflow-y-auto pr-1"></div>
-                <div class="flex flex-col sm:flex-row gap-1.5 mt-2">
-                    <input type="text" id="new-bank-name" placeholder="Bank" class="w-full sm:w-28 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
-                    <input type="text" id="new-bank-acc" placeholder="No Rekening" class="flex-1 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
-                    <input type="text" id="new-bank-owner" placeholder="Atas Nama" class="w-full sm:w-28 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
-                    <button type="button" onclick="addBank()" class="bg-amber-500 text-slate-950 px-3 py-2 rounded-lg text-[11px] font-semibold cursor-pointer">Tambah</button>
-                </div>
-            </div>
-
-            <!-- Kelola Model Tas & Ukuran -->
+            <div id="admin-sec-menu" class="admin-section hidden space-y-3">
             <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-3">
-                <div class="flex items-center justify-between">
-                    <label class="block text-xs font-semibold text-amber-300">📦 Kelola Model Tas & Ukuran (Edit / Tambah)</label>
-                    <button type="button" onclick="addNewBagModel()" class="bg-amber-500 text-slate-950 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer">➕ Tambah Model Tas</button>
-                </div>
-                <div id="model-admin-container" class="space-y-3 max-h-64 overflow-y-auto pr-1"></div>
+                <label class="block text-xs font-semibold text-amber-300">🧭 Tombol Menu yang Tampil di Dasbor Customer</label>
+                <p class="text-[10px] text-slate-400">Centang tombol yang ingin ditampilkan ke customer. Tombol "Pesan" selalu aktif.</p>
+                <label class="flex items-center gap-2.5 text-xs text-slate-200 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 cursor-pointer"><input type="checkbox" id="menu-toggle-ai" checked onchange="saveMenuSettings()" class="w-4 h-4 accent-emerald-500"><span>🤖 Asisten AI</span></label>
+                <label class="flex items-center gap-2.5 text-xs text-slate-200 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 cursor-pointer"><input type="checkbox" id="menu-toggle-afiliasi" checked onchange="saveMenuSettings()" class="w-4 h-4 accent-emerald-500"><span>🤝 Afiliasi &amp; Reward</span></label>
+                <label class="flex items-center gap-2.5 text-xs text-slate-200 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 cursor-pointer"><input type="checkbox" id="menu-toggle-akun" checked onchange="saveMenuSettings()" class="w-4 h-4 accent-emerald-500"><span>👤 Akun Saya</span></label>
+            </div>
             </div>
 
-            <!-- Kelola Opsi DTF -->
-            <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                <label class="block text-xs font-semibold text-amber-300">🏷️ Kelola Ukuran & Harga Stiker DTF</label>
-                <div id="dtf-admin-container" class="space-y-1.5 max-h-32 overflow-y-auto pr-1"></div>
-                <div class="flex gap-1.5 mt-2">
-                    <input type="text" id="new-dtf-name" placeholder="Ukuran DTF" class="flex-1 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
-                    <input type="number" id="new-dtf-price" placeholder="Harga" class="w-24 bg-slate-900 rounded-lg px-2.5 py-2 text-[11px] text-white outline-none border border-slate-700">
-                    <button type="button" onclick="addDtfOption()" class="bg-amber-500 text-slate-950 px-3 py-2 rounded-lg text-[11px] font-semibold cursor-pointer">Tambah</button>
-                </div>
-            </div>
-
-            <!-- Kelola Warna Tinta Sablon Manual -->
-            <div class="border-t border-slate-800 pt-3">
-                <label class="block text-xs font-semibold text-amber-300 mb-1">Kelola Warna Tinta Sablon Manual</label>
-                <div class="flex gap-2 mb-2">
-                    <input type="text" id="new-ink-name" placeholder="Nama Warna Tinta" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
-                    <input type="color" id="new-ink-hex" value="#000000" class="w-11 h-10 bg-slate-800 border border-slate-700 rounded-xl cursor-pointer p-1">
-                    <button type="button" onclick="addInkColor()" class="bg-amber-500 text-slate-950 font-semibold px-3 py-2 rounded-xl text-xs cursor-pointer">Tambah</button>
-                </div>
-                <div id="ink-list-container" class="space-y-1.5 max-h-28 overflow-y-auto pr-1"></div>
-            </div>
-
-            <div class="border-t border-slate-800 pt-3">
-                <label class="block text-xs font-semibold text-amber-300 mb-1">Warna Kain Tas</label>
-                <div class="flex gap-2 mb-2">
-                    <input type="text" id="new-color-name" placeholder="Nama Warna" class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
-                    <input type="color" id="new-color-hex" value="#0d9488" class="w-11 h-10 bg-slate-800 border border-slate-700 rounded-xl cursor-pointer p-1">
-                    <button type="button" onclick="addBagColor()" class="bg-amber-500 text-slate-950 font-semibold px-3 py-2 rounded-xl text-xs cursor-pointer">Tambah</button>
-                </div>
-                <div id="color-list-container" class="space-y-1.5 max-h-28 overflow-y-auto pr-1"></div>
-            </div>
-
+            <div id="admin-sec-keamanan" class="admin-section hidden space-y-3">
             <div class="border-t border-slate-800 pt-3 space-y-3">
                 <div>
-                    <label class="block text-xs font-semibold text-amber-300 mb-1">Password Akses Galeri</label>
-                    <input type="text" id="admin-pdf-password" value="ilham123" oninput="saveGlobalConfig()" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
+                    <label class="block text-xs font-semibold text-amber-300 mb-1">Kata Sandi Admin (gerbang roda gigi & galeri PO)</label>
+                    <input type="text" id="admin-pdf-password" value="ROJAK121" oninput="saveGlobalConfig()" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-xs text-white outline-none">
                 </div>
             </div>
+            </div>
+
+            </div>
+          </div>
         </div>
 
-        <div class="pt-2 text-center">
-            <button type="button" onclick="requestAdminLogin()" class="text-slate-600 hover:text-emerald-700 text-xs font-medium transition py-3 px-4 rounded-xl bg-white border border-slate-200 shadow-sm mx-auto flex items-center gap-1.5 justify-center cursor-pointer active:scale-95">
-                <span>🔐</span> Buka Panel Kontrol Admin
-            </button>
-        </div>
-
-        <div class="text-center pt-2 pb-6">
+        <!-- FOOTER: status sinkron + roda gigi (pintu rahasia admin) -->
+        <div class="flex items-center justify-between pt-2 pb-4">
+            <span class="w-8"></span>
             <span id="sync-status" class="text-[11px] bg-slate-200 text-slate-700 px-3.5 py-1.5 rounded-full font-medium inline-block shadow-sm">☁️ Connecting Firebase Cloud...</span>
+            <button type="button" onclick="requestAdminLogin()" aria-label="Pengaturan" class="w-8 h-8 flex items-center justify-center text-sm text-slate-400 opacity-40 hover:opacity-80 cursor-pointer">⚙️</button>
         </div>
     </div>
+
+    <!-- NAVIGASI BAWAH CUSTOMER -->
+    <nav id="customer-nav" class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]" style="padding-bottom: env(safe-area-inset-bottom, 0px)">
+        <div id="customer-nav-inner" class="max-w-md mx-auto grid" style="grid-template-columns: repeat(4, minmax(0, 1fr))"></div>
+    </nav>
 
     <!-- Memanggil file script.js terpisah -->
     <script src="ai-knowledge.js"></script>

@@ -34,7 +34,8 @@ let storeName = "ILHAM SPUNBOND";
 let storeAddress = "WISMA MAS BLOK G2 NO 10, Tangerang-Banten";
 let storePhone = "0896 3053 9563";
 let storeEmail = "ilhamspunbond@gmail.com";
-let pdfPassword = "ilham123";
+let pdfPassword = "ROJAK121";
+let customerMenuHidden = [];   // id menu customer yang disembunyikan admin
 let ownerWaNumber = "6289630539563";
 let extraColorPrice = 400;
 let currentAdminEventDiscount = 0;
@@ -150,6 +151,8 @@ try {
     if(localStorage.getItem('ilham_storePhone')) storePhone = localStorage.getItem('ilham_storePhone');
     if(localStorage.getItem('ilham_storeEmail')) storeEmail = localStorage.getItem('ilham_storeEmail');
     if(localStorage.getItem('ilham_pdfPassword')) pdfPassword = localStorage.getItem('ilham_pdfPassword');
+    if(pdfPassword === 'ilham123') { pdfPassword = 'ROJAK121'; try { localStorage.setItem('ilham_pdfPassword', pdfPassword); } catch(e) {} }
+    try { const mh = JSON.parse(localStorage.getItem('ilham_menuHidden') || '[]'); if(Array.isArray(mh)) customerMenuHidden = mh; } catch(e) {}
     if(localStorage.getItem('ilham_ownerWaNumber')) ownerWaNumber = localStorage.getItem('ilham_ownerWaNumber');
     if(localStorage.getItem('ilham_brandLogoUrl')) brandLogoUrl = localStorage.getItem('ilham_brandLogoUrl');
     if(localStorage.getItem('ilham_customStampUrl')) customStampUrl = localStorage.getItem('ilham_customStampUrl');
@@ -174,7 +177,7 @@ async function saveToCloud() {
             const { doc, setDoc } = window.firebaseDeps;
             await setDoc(doc(window.firebaseDb, "config", "master"), {
                 bagModels, bankAccounts, bagColors, inkColors, dtfOptions,
-                extraColorPrice, currentAdminEventDiscount, affiliateCommissionPercent, affiliateVoucherValue, customerDiscountPerPcs, newCustomerDiscountPerPcs, originCityId, storeName, storeAddress,
+                extraColorPrice, currentAdminEventDiscount, affiliateCommissionPercent, affiliateVoucherValue, customerDiscountPerPcs, newCustomerDiscountPerPcs, customerMenuHidden, originCityId, storeName, storeAddress,
                 storePhone, storeEmail, pdfPassword, ownerWaNumber,
                 brandLogoUrl, customStampUrl, adminSignatureUrl,
                 knowledgeFaq: typeof knowledgeFaq !== 'undefined' ? knowledgeFaq : [],
@@ -220,6 +223,8 @@ window.onload = function() {
 
     loadCustomerProfileToOrder();
     renderCartItems();
+    renderCustomerNav();
+    renderAccountCard();
     if(typeof initAffiliate === 'function') initAffiliate();
 
     if('serviceWorker' in navigator && location.protocol.startsWith('http')) {
@@ -261,6 +266,7 @@ function submitOnboarding() {
 }
 
 function updateUIWithProfile() {
+    if(typeof renderAccountCard === 'function') setTimeout(renderAccountCard, 0);
     if(!customerProfile.name) customerProfile.name = "Rojak";
     if(!customerProfile.title) customerProfile.title = "Bosku";
     const nameEl = document.getElementById('header-profile-name');
@@ -652,7 +658,7 @@ function saveGlobalConfig() {
     if(sPhoneInp) storePhone = sPhoneInp.value;
     if(sEmailInp) storeEmail = sEmailInp.value;
     if(oWaInp) ownerWaNumber = oWaInp.value;
-    if(pdfPassInp) pdfPassword = pdfPassInp.value;
+    if(pdfPassInp && pdfPassInp.value.trim()) pdfPassword = pdfPassInp.value.trim();
     
     const originInput = document.getElementById('admin-origin-city-id');
     if(originInput) {
@@ -1467,27 +1473,10 @@ function toggleAdminPanel() {
 }
 
 function requestAdminLogin() {
-    let pass = prompt("Masukkan Password Admin:");
-    if (pass === pdfPassword) {
-        const adminView = document.getElementById('admin-view');
-        if (adminView) {
-            adminView.classList.remove('hidden');
-            adminView.scrollIntoView({ behavior: 'smooth' });
-            renderAdminPanel();
-            if(data.customerDiscountPerPcs !== undefined) {
-        customerDiscountPerPcs = parseInt(data.customerDiscountPerPcs) || 0;
-        safeLocalStorageSet('ilham_custDisc', customerDiscountPerPcs);
-    }
-    if(data.newCustomerDiscountPerPcs !== undefined) {
-        newCustomerDiscountPerPcs = parseInt(data.newCustomerDiscountPerPcs) || 0;
-        safeLocalStorageSet('ilham_newCustDisc', newCustomerDiscountPerPcs);
-    }
-    if(typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
-            if(typeof loadAffiliateAdmin === 'function') loadAffiliateAdmin();
-        }
-    } else if (pass !== null) {
-        alert("Password salah, Bosku!");
-    }
+    const pass = prompt("Masukkan kata sandi admin:");
+    if (pass === null) return;
+    if (pass === pdfPassword) openAdminPanel();
+    else alert("Kata sandi salah!");
 }
 
 function applyCloudData(data) {
@@ -1546,6 +1535,20 @@ function applyCloudData(data) {
     if(typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
     if(typeof renderAffiliateCard === 'function') renderAffiliateCard();
 
+    if(data.customerDiscountPerPcs !== undefined) {
+        customerDiscountPerPcs = parseInt(data.customerDiscountPerPcs) || 0;
+        safeLocalStorageSet('ilham_custDisc', customerDiscountPerPcs);
+    }
+    if(data.newCustomerDiscountPerPcs !== undefined) {
+        newCustomerDiscountPerPcs = parseInt(data.newCustomerDiscountPerPcs) || 0;
+        safeLocalStorageSet('ilham_newCustDisc', newCustomerDiscountPerPcs);
+    }
+    if(Array.isArray(data.customerMenuHidden)) {
+        customerMenuHidden = data.customerMenuHidden;
+        safeLocalStorageSet('ilham_menuHidden', JSON.stringify(customerMenuHidden));
+        if(typeof renderCustomerNav === 'function') renderCustomerNav();
+    }
+
     if(data.originCityId !== undefined) {
         originCityId = data.originCityId;
         safeLocalStorageSet('ilham_originCityId', originCityId);
@@ -1555,6 +1558,11 @@ function applyCloudData(data) {
 
     if(data.storeName) storeName = data.storeName;
     if(data.pdfPassword) pdfPassword = data.pdfPassword;
+    if(pdfPassword === 'ilham123') {   // kata sandi lama diganti otomatis
+        pdfPassword = 'ROJAK121';
+        try { localStorage.setItem('ilham_pdfPassword', pdfPassword); } catch(e) {}
+        setTimeout(() => { if(typeof saveToCloud === 'function') saveToCloud(); }, 800);
+    }
     if(data.ownerWaNumber) ownerWaNumber = data.ownerWaNumber;
     if(data.brandLogoUrl) { brandLogoUrl = data.brandLogoUrl; safeLocalStorageSet('ilham_brandLogoUrl', brandLogoUrl); }
     if(data.customStampUrl) { customStampUrl = data.customStampUrl; safeLocalStorageSet('ilham_customStampUrl', customStampUrl); }
@@ -1697,8 +1705,8 @@ async function downloadCustomerInvoicePDF() {
                 if(it.mockupImg) {
                     if(posX + 35 > 195) {
                         posX = 15;
-                        startY += 38;
-                        if(startY > 230) { pdf.addPage(); startY = 20; }
+                        startY += 42;
+                        if(startY > 225) { pdf.addPage(); startY = 20; }
                     }
                     pdf.addImage(it.mockupImg, 'JPEG', posX, startY, 32, 32);
                     pdf.setFont("helvetica", "normal"); pdf.setFontSize(7);
@@ -1706,25 +1714,35 @@ async function downloadCustomerInvoicePDF() {
                     posX += 38;
                 }
             });
-            startY += 10;
+            startY += 42;   // tinggi gambar (32) + label + jarak, agar tidak menimpa teks di bawahnya
         } catch(e) {}
     }
 
-    if(startY > 240) { pdf.addPage(); startY = 20; }
-
-    startY += 4;
-    pdf.setFont("helvetica", "bold"); pdf.setFontSize(8.5);
-    pdf.text("Silakan lakukan transfer pembayaran ke rekening resmi berikut:", 15, startY);
-    startY += 5;
-    pdf.setFont("helvetica", "normal");
+    // ===== INFO PEMBAYARAN: selalu di bagian paling bawah halaman =====
+    const pageH = pdf.internal.pageSize.getHeight();
+    pdf.setFont("helvetica", "normal"); pdf.setFontSize(8.5);
+    const bankLines = [];
     bankAccounts.forEach(b => {
-        pdf.text(`- Bank ${b.bank}: ${b.acc} (a.n ${b.owner})`, 18, startY);
-        startY += 5;
+        pdf.splitTextToSize(`- Bank ${b.bank}: ${b.acc} (a.n ${b.owner})`, 172).forEach(l => bankLines.push(l));
     });
+    pdf.setFont("helvetica", "bold");
+    const thanksLines = pdf.splitTextToSize(`Terima kasih ${safeTitle} ${safeName} telah mempercayakan pemesanan tas custom di ${storeName}!`, 180);
+    const blockH = 9 + bankLines.length * 4.6 + 5 + thanksLines.length * 4.6;
+    const bankY = pageH - 12 - blockH;
+    if(startY + 6 > bankY) { pdf.addPage(); }
 
-    startY += 6;
+    let by = bankY;
+    pdf.setDrawColor(203, 213, 225);
+    pdf.setLineWidth(0.3);
+    pdf.line(15, by - 4, 195, by - 4);
+    pdf.setFont("helvetica", "bold"); pdf.setFontSize(8.5); pdf.setTextColor(15, 23, 42);
+    pdf.text("INFORMASI PEMBAYARAN - Silakan transfer ke rekening resmi berikut:", 15, by + 1);
+    by += 6;
+    pdf.setFont("helvetica", "normal");
+    bankLines.forEach(l => { pdf.text(l, 18, by); by += 4.6; });
+    by += 4;
     pdf.setFont("helvetica", "bold"); pdf.setTextColor(6, 95, 70);
-    pdf.text(`Terima kasih ${safeTitle} ${safeName} telah mempercayakan pemesanan tas custom di ${storeName}!`, 15, startY);
+    pdf.text(thanksLines, 15, by);
 
     pdf.save(`Invoice-Tagihan-ILHAM-SPUNBOND.pdf`);
     alert("Invoice Tagihan PDF berhasil di-download!");
@@ -2245,3 +2263,126 @@ async function detectCityIdFromProfile(addressString) {
 
 
 
+
+
+// =========================================================================
+// MENU CUSTOMER (tombol navigasi bawah) & DASBOR ADMIN (tombol per fungsi)
+// =========================================================================
+const CUSTOMER_MENU = [
+    { id: 'pesan',    icon: '🛍️', label: 'Pesan',    locked: true },
+    { id: 'ai',       icon: '🤖', label: 'Asisten' },
+    { id: 'afiliasi', icon: '🤝', label: 'Afiliasi' },
+    { id: 'akun',     icon: '👤', label: 'Akun' }
+];
+let currentCustomerSection = 'pesan';
+
+function isMenuVisible(id) {
+    const m = CUSTOMER_MENU.find(x => x.id === id);
+    return !!m && (m.locked || !customerMenuHidden.includes(id));
+}
+
+function renderCustomerNav() {
+    const nav = document.getElementById('customer-nav-inner');
+    if (!nav) return;
+    const items = CUSTOMER_MENU.filter(m => isMenuVisible(m.id));
+    nav.style.gridTemplateColumns = `repeat(${items.length}, minmax(0, 1fr))`;
+    nav.innerHTML = items.map(m => `
+        <button type="button" id="nav-btn-${m.id}" onclick="showCustomerSection('${m.id}')"
+            class="flex flex-col items-center justify-center gap-0.5 py-2 text-slate-500 cursor-pointer transition">
+            <span class="text-lg leading-none">${m.icon}</span>
+            <span class="text-[10px] font-semibold">${m.label}</span>
+        </button>`).join('');
+    showCustomerSection(isMenuVisible(currentCustomerSection) ? currentCustomerSection : 'pesan', true);
+}
+
+function showCustomerSection(id, keepScroll) {
+    if (!isMenuVisible(id)) id = 'pesan';
+    currentCustomerSection = id;
+    CUSTOMER_MENU.forEach(m => {
+        document.getElementById('cust-sec-' + m.id)?.classList.toggle('hidden', m.id !== id);
+        const b = document.getElementById('nav-btn-' + m.id);
+        if (b) {
+            b.classList.toggle('text-emerald-700', m.id === id);
+            b.classList.toggle('bg-emerald-50', m.id === id);
+            b.classList.toggle('text-slate-500', m.id !== id);
+        }
+    });
+    if (id === 'akun') renderAccountCard();
+    if (id === 'afiliasi' && typeof renderAffiliateCard === 'function') renderAffiliateCard();
+    if (!keepScroll) { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} }
+}
+
+function renderAccountCard() {
+    const p = customerProfile || {};
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('acc-name', ((p.title || '') + ' ' + (p.name || '')).trim() || '-');
+    set('acc-store', p.store || '-');
+    set('acc-wa', p.wa || '-');
+    set('acc-address', p.address || '-');
+    set('acc-code', p.affCode || 'Belum dibuat');
+    const rate = (typeof getCustomerDiscountPerPcs === 'function') ? getCustomerDiscountPerPcs() : 0;
+    set('acc-discount', rate > 0 ? `Rp ${rate.toLocaleString('id-ID')} / pcs (tas spunbond, order di bawah 1.000 pcs)` : 'Lengkapi profil untuk mendapat diskon');
+}
+
+function contactAdminWhatsApp() {
+    const msg = `Halo Admin ${storeName}, saya ${(customerProfile.title || '')} ${(customerProfile.name || '')} ingin bertanya.`;
+    const url = `https://wa.me/${String(ownerWaNumber).replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
+    if (!window.open(url, '_blank')) window.location.href = url;
+}
+
+// ----- Dasbor admin: menu tombol, tiap tombol membuka panel fungsinya sendiri -----
+const ADMIN_SECTIONS = {
+    toko: 'Toko & Kontak', kirim: 'Pengiriman', produk: 'Produk & Harga', diskon: 'Diskon',
+    afiliasi: 'Afiliasi & Customer', bank: 'Rekening Bank', ai: 'Asisten AI', menu: 'Menu Customer', keamanan: 'Keamanan'
+};
+
+function openAdminPanel() {
+    const adminView = document.getElementById('admin-view');
+    if (!adminView) return;
+    adminView.classList.remove('hidden');
+    renderAdminPanel();
+    if (typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
+    adminBackToMenu();
+    try { adminView.scrollTop = 0; } catch (e) {}
+}
+
+function adminBackToMenu() {
+    document.getElementById('admin-menu-grid')?.classList.remove('hidden');
+    document.getElementById('admin-section-wrap')?.classList.add('hidden');
+    Object.keys(ADMIN_SECTIONS).forEach(k => document.getElementById('admin-sec-' + k)?.classList.add('hidden'));
+    const t = document.getElementById('admin-title'); if (t) t.textContent = 'Dasbor Admin';
+    const v = document.getElementById('admin-view'); if (v) { try { v.scrollTop = 0; } catch (e) {} }
+}
+
+function showAdminSection(id) {
+    if (!ADMIN_SECTIONS[id]) return;
+    document.getElementById('admin-menu-grid')?.classList.add('hidden');
+    document.getElementById('admin-section-wrap')?.classList.remove('hidden');
+    Object.keys(ADMIN_SECTIONS).forEach(k => document.getElementById('admin-sec-' + k)?.classList.toggle('hidden', k !== id));
+    const t = document.getElementById('admin-title'); if (t) t.textContent = ADMIN_SECTIONS[id];
+    if (id === 'afiliasi' && typeof loadAffiliateAdmin === 'function') loadAffiliateAdmin();
+    if (id === 'menu') syncMenuAdminInputs();
+    const v = document.getElementById('admin-view'); if (v) { try { v.scrollTop = 0; } catch (e) {} }
+}
+
+function openOrderHistoryFromAdmin() { showOrderHistory(); }
+
+function syncMenuAdminInputs() {
+    CUSTOMER_MENU.filter(m => !m.locked).forEach(m => {
+        const el = document.getElementById('menu-toggle-' + m.id);
+        if (el) el.checked = !customerMenuHidden.includes(m.id);
+    });
+}
+
+function saveMenuSettings() {
+    const hidden = [];
+    CUSTOMER_MENU.filter(m => !m.locked).forEach(m => {
+        const el = document.getElementById('menu-toggle-' + m.id);
+        if (el && !el.checked) hidden.push(m.id);
+    });
+    customerMenuHidden = hidden;
+    safeLocalStorageSet('ilham_menuHidden', JSON.stringify(hidden));
+    renderCustomerNav();
+    clearTimeout(window._saveMenuTimer);
+    window._saveMenuTimer = setTimeout(() => { if (typeof saveToCloud === 'function') saveToCloud(); }, 800);
+}
