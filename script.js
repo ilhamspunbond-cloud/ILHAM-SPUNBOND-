@@ -431,8 +431,25 @@ function renderAdminPanel() {
                         <input type="text" id="edit-model-name-${mIndex}" value="${item.name}" oninput="updateModelName(${mIndex})" class="flex-1 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-amber-300 font-bold text-sm outline-none" placeholder="Nama Model Tas">
                         <button type="button" onclick="deleteBagModel(${mIndex})" class="text-rose-400 font-bold text-[11px] px-2 py-1 bg-slate-800 rounded cursor-pointer">Hapus Model</button>
                     </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Jenis Produk:</label>
+                            <select id="edit-model-kind-${mIndex}" onchange="updateModelKind(${mIndex})" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-[11px] text-white outline-none">
+                                <option value="tas" ${getProductKind(item.name) === 'tas' ? 'selected' : ''}>Tas (sablon/DTF + upload logo)</option>
+                                <option value="nota" ${getProductKind(item.name) === 'nota' ? 'selected' : ''}>Nota (ply &amp; warna kertas)</option>
+                                <option value="kartu" ${getProductKind(item.name) === 'kartu' ? 'selected' : ''}>Produk lain / Kartu nama</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-400 mb-1">Mode Gambar:</label>
+                            <select id="edit-model-imgmode-${mIndex}" onchange="updateModelImageMode(${mIndex})" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-[11px] text-white outline-none">
+                                <option value="transparent" ${getImageMode(item) === 'transparent' ? 'selected' : ''}>Transparan (latar dihapus)</option>
+                                <option value="original" ${getImageMode(item) === 'original' ? 'selected' : ''}>Gambar Asli (tidak diubah)</option>
+                            </select>
+                        </div>
+                    </div>
                     <div>
-                        <label class="block text-[10px] text-slate-400 mb-1">Upload/Ganti Foto Tas (Transparan):</label>
+                        <label class="block text-[10px] text-slate-400 mb-1">Upload/Ganti Foto Produk:</label>
                         <input type="file" accept="image/*" onchange="uploadModelSample(event, ${mIndex})" class="w-full text-[10px] text-slate-400 file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-amber-500 file:text-slate-950 cursor-pointer">
                     </div>
                     <div class="text-[10px] ${isCustomImg ? 'text-emerald-400 font-semibold' : 'text-slate-400'} italic">
@@ -841,20 +858,23 @@ async function uploadModelSample(e, mIndex) {
         img.onload = function() {
             const canvas = document.createElement('canvas');
             let targetW = img.width, targetH = img.height;
-            if(targetW > 400) { targetH = Math.round((targetH * 400) / targetW); targetW = 400; }
+            const maxDim = 640;
+            if(Math.max(targetW, targetH) > maxDim) {
+                const sc = maxDim / Math.max(targetW, targetH);
+                targetW = Math.round(targetW * sc); targetH = Math.round(targetH * sc);
+            }
             canvas.width = targetW; canvas.height = targetH;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, targetW, targetH);
-            const imgData = ctx.getImageData(0, 0, targetW, targetH);
-            const data = imgData.data;
-            const rBg = data[0], gBg = data[1], bBg = data[2];
-            for (let i = 0; i < data.length; i += 4) {
-                if (Math.abs(data[i] - rBg) < 45 && Math.abs(data[i+1] - gBg) < 45 && Math.abs(data[i+2] - bBg) < 45) { data[i+3] = 0; }
-            }
-            ctx.putImageData(imgData, 0, 0);
-            bagModels[mIndex].image = canvas.toDataURL('image/png');
-            saveToCloud(); renderAdminPanel(); updateBagCanvas();
-            alert("Model tas berhasil di-upload dengan background otomatis transparan!");
+            // simpan gambar ASLI (PNG bila ada transparansi, selain itu JPEG agar ringan); mode transparan diterapkan saat ditampilkan
+            let hasAlpha = false;
+            try {
+                const px = ctx.getImageData(0, 0, targetW, targetH).data;
+                for (let i = 3; i < px.length; i += 4) { if (px[i] < 250) { hasAlpha = true; break; } }
+            } catch(err) { hasAlpha = true; }
+            bagModels[mIndex].image = hasAlpha ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.88);
+            saveToCloud(); renderAdminPanel(); onCustomerModelChange();
+            alert("Foto produk berhasil di-upload! Atur Mode Gambar (Transparan / Gambar Asli) di kartu produk ini.");
         };
         img.src = event.target.result;
     };
@@ -1053,10 +1073,68 @@ function onCustomerModelChange() {
 // Nota: pilihan lembar ply, warna kertas tiap lembar, dan size nota.
 // ==========================================
 function getProductKind(modelName) {
+    const m = (typeof bagModels !== 'undefined' ? bagModels : []).find(x => x.name === modelName);
+    if (m && (m.kind === 'tas' || m.kind === 'nota' || m.kind === 'kartu')) return m.kind;   // diatur admin
     const n = String(modelName || '').toLowerCase();
     if (/nota/.test(n)) return 'nota';
     if (/kartu/.test(n)) return 'kartu';
     return 'tas';
+}
+
+// Mode gambar produk: 'transparent' (latar dihapus, seperti model tas) atau 'original' (gambar asli, tidak diubah)
+function getImageMode(model) {
+    if (model && (model.imageMode === 'transparent' || model.imageMode === 'original')) return model.imageMode;
+    return getProductKind(model && model.name) === 'tas' ? 'transparent' : 'original';
+}
+
+// Hapus latar belakang yang tersambung ke tepi gambar (flood fill) -> bagian putih di dalam produk tetap utuh
+function removeImageBackground(img, maxDim) {
+    maxDim = maxDim || 700;
+    let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const sc = Math.min(1, maxDim / Math.max(w, h));
+    w = Math.max(1, Math.round(w * sc)); h = Math.max(1, Math.round(h * sc));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0, w, h);
+    let data;
+    try { data = x.getImageData(0, 0, w, h); } catch (e) { return c; }
+    const d = data.data;
+    const aTL = d[3], aTR = d[(w - 1) * 4 + 3], aBL = d[(h - 1) * w * 4 + 3], aBR = d[(h * w - 1) * 4 + 3];
+    if (aTL < 40 && aTR < 40 && aBL < 40 && aBR < 40) return c;     // sudah transparan
+    const r = d[0], g = d[1], b = d[2], tol = 48;
+    const match = (p) => { const i = p * 4; return d[i + 3] > 0 && Math.abs(d[i] - r) < tol && Math.abs(d[i + 1] - g) < tol && Math.abs(d[i + 2] - b) < tol; };
+    const seen = new Uint8Array(w * h);
+    const stack = new Int32Array(w * h);
+    let sp = 0;
+    const push = (p) => { if (!seen[p] && match(p)) { seen[p] = 1; stack[sp++] = p; } };
+    for (let px = 0; px < w; px++) { push(px); push((h - 1) * w + px); }
+    for (let py = 0; py < h; py++) { push(py * w); push(py * w + w - 1); }
+    while (sp > 0) {
+        const p = stack[--sp];
+        d[p * 4 + 3] = 0;
+        const px = p % w, py = (p - px) / w;
+        if (px > 0) push(p - 1);
+        if (px < w - 1) push(p + 1);
+        if (py > 0) push(p - w);
+        if (py < h - 1) push(p + w);
+    }
+    x.putImageData(data, 0, 0);
+    return c;
+}
+
+let _origImgToken = 0;
+function showProductOriginalImage(model) {
+    const el = document.getElementById('product-original-img');
+    if (!el) return;
+    const token = ++_origImgToken;
+    const src = (model && model.image) || placeholderImg(model ? model.name : 'Produk');
+    if (getImageMode(model) !== 'transparent') { el.src = src; return; }     // gambar asli: tidak diubah
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => { if (token !== _origImgToken) return; try { el.src = removeImageBackground(img).toDataURL('image/png'); } catch (e) { el.src = src; } };
+    img.onerror = () => { if (token === _origImgToken) el.src = src; };
+    img.src = src;
 }
 
 function getCurrentModel() {
@@ -1070,16 +1148,17 @@ function applyProductKindUI() {
     const isTas = kind === 'tas';
     const setHidden = (id, hide) => document.getElementById(id)?.classList.toggle('hidden', hide);
 
-    ['box-fabric-color', 'box-print-method', 'box-logo-upload-1', 'control-panel-box', 'box-production-view', 'lock-position-btn'].forEach(id => setHidden(id, !isTas));
+    const imgMode = getImageMode(model);
+    ['box-print-method', 'box-logo-upload-1', 'control-panel-box', 'box-production-view', 'lock-position-btn'].forEach(id => setHidden(id, !isTas));
+    setHidden('box-fabric-color', !(isTas && imgMode === 'transparent'));   // warna kain hanya relevan bila gambar dibuat transparan
     if (!isTas) ['sablon-color-mode-box', 'logo-2-container', 'controls-logo-2', 'dtf-size-box', 'logo-layer-1', 'logo-layer-2', 'bag-preview-canvas'].forEach(id => setHidden(id, true));
     setHidden('product-original-img', isTas);
     document.querySelectorAll && Array.from(document.querySelectorAll('.web-watermark')).forEach(el => el.classList.toggle('hidden', !isTas));
     setHidden('nota-options-box', kind !== 'nota');
 
-    const orig = document.getElementById('product-original-img');
-    if (orig && !isTas) orig.src = (model && model.image) || placeholderImg(model ? model.name : 'Produk');
+    if (!isTas) showProductOriginalImage(model);
     const t = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-    t('mockup-title-text', isTas ? 'Box 1: Preview Mockup Tas' : 'Desain Asli Produk');
+    t('mockup-title-text', isTas ? 'Box 1: Preview Mockup Tas' : 'Preview Produk');
     t('label-model-title', isTas ? '1. Pilih Model Tas Spunbond' : '1. Pilih Produk');
     t('label-size-title', kind === 'nota' ? '2. Pilih Size Nota' : (isTas ? '2. Pilih Ukuran Tas (Size)' : '2. Pilih Ukuran / Paket'));
 
@@ -1090,6 +1169,21 @@ function applyProductKindUI() {
     }
     window._lastProductKind = kind;
     if (kind === 'nota') renderNotaOptions();
+}
+
+// ----- Admin: jenis produk & mode gambar per produk -----
+function updateModelKind(mIndex) {
+    const sel = document.getElementById('edit-model-kind-' + mIndex);
+    if (!sel || !bagModels[mIndex]) return;
+    bagModels[mIndex].kind = sel.value;
+    saveToCloud(); renderAdminPanel(); onCustomerModelChange();
+}
+
+function updateModelImageMode(mIndex) {
+    const sel = document.getElementById('edit-model-imgmode-' + mIndex);
+    if (!sel || !bagModels[mIndex]) return;
+    bagModels[mIndex].imageMode = sel.value;
+    saveToCloud(); renderAdminPanel(); onCustomerModelChange();
 }
 
 function renderNotaOptions() {
@@ -1133,11 +1227,15 @@ function getNotaSelection() {
 }
 
 // teks pilihan untuk item non-tas (dipakai keranjang, invoice, WhatsApp)
+function itemMethodText(item) {
+    return String(item.method || '').replace(/^Desain Asli$/i, '').trim();
+}
+
 function describeItemOptions(item) {
     const kind = item.kind || getProductKind(item.model);
     if (kind === 'tas') return null;
     if (kind === 'nota') return { method: item.method || '', note: item.inkNote || '' };
-    return { method: item.method || 'Desain Asli', note: '' };
+    return { method: item.method || '', note: '' };
 }
 
 function onCustomerSizeSelect() { 
@@ -1237,42 +1335,49 @@ function updateLivePricePreview() {
     }
 }
 
+let _bagCanvasToken = 0;
 function updateBagCanvas() {
-    const mIndex = document.getElementById('bag-model-select').value || 0;
-    const currentModel = bagModels[mIndex] || bagModels[0];
+    const currentModel = getCurrentModel();
     const canvas = document.getElementById('bag-preview-canvas');
-    if(!canvas) return;
+    if(!canvas || !currentModel) return;
     const ctx = canvas.getContext('2d');
-    
+    const mode = getImageMode(currentModel);
+    const token = ++_bagCanvasToken;
+
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = function() {
-        canvas.width = img.width; canvas.height = img.height;
+        if (token !== _bagCanvasToken) return;
+        // transparan: latar dihapus (seperti model tas); gambar asli: dipakai apa adanya
+        const source = (mode === 'transparent') ? removeImageBackground(img) : img;
+        const sw = source.naturalWidth || source.width, sh = source.naturalHeight || source.height;
+        canvas.width = sw; canvas.height = sh;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         const tempCanvas = document.createElement('canvas');
-        tempCanvas.width = img.width; tempCanvas.height = img.height;
+        tempCanvas.width = sw; tempCanvas.height = sh;
         const tCtx = tempCanvas.getContext('2d');
-        tCtx.drawImage(img, 0, 0);
-        
-        try {
-            const bagData = tCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
-            const d = bagData.data;
-            const rTint = parseInt(activeBagTint.slice(1, 3), 16);
-            const gTint = parseInt(activeBagTint.slice(3, 5), 16);
-            const bTint = parseInt(activeBagTint.slice(5, 7), 16);
+        tCtx.drawImage(source, 0, 0);
 
-            for (let i = 0; i < d.length; i += 4) {
-                if (d[i+3] > 15 && activeBagTint !== '#ffffff') {
-                    d[i]   = Math.round((d[i] * 0.2) + (rTint * 0.8));
-                    d[i+1] = Math.round((d[i+1] * 0.2) + (gTint * 0.8));
-                    d[i+2] = Math.round((d[i+2] * 0.2) + (bTint * 0.8));
+        if (mode === 'transparent') {
+            try {
+                const bagData = tCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+                const d = bagData.data;
+                const rTint = parseInt(activeBagTint.slice(1, 3), 16);
+                const gTint = parseInt(activeBagTint.slice(3, 5), 16);
+                const bTint = parseInt(activeBagTint.slice(5, 7), 16);
+                for (let i = 0; i < d.length; i += 4) {
+                    if (d[i+3] > 15 && activeBagTint !== '#ffffff') {
+                        d[i]   = Math.round((d[i] * 0.2) + (rTint * 0.8));
+                        d[i+1] = Math.round((d[i+1] * 0.2) + (gTint * 0.8));
+                        d[i+2] = Math.round((d[i+2] * 0.2) + (bTint * 0.8));
+                    }
                 }
-            }
-            tCtx.putImageData(bagData, 0, 0);
-        } catch(e) {}
+                tCtx.putImageData(bagData, 0, 0);
+            } catch(e) {}
+        }
         ctx.drawImage(tempCanvas, 0, 0);
     };
     img.src = currentModel.image;
@@ -1351,8 +1456,9 @@ async function addItemToCart() {
 
     let colorVal = activeColorName, methodVal = printMethodName, inkNoteVal = document.getElementById('production-ink-notes').textContent;
     let extra = {};
+    if(kind === 'tas' && getImageMode(currentModel) === 'original') colorVal = '-';   // gambar asli: tanpa warna kain
     if(kind === 'kartu') {
-        colorVal = '-'; methodVal = 'Desain Asli'; inkNoteVal = '';
+        colorVal = '-'; methodVal = ''; inkNoteVal = '';
     } else if(kind === 'nota') {
         const sel = getNotaSelection();
         colorVal = '-'; methodVal = sel.ply.name;
@@ -1405,7 +1511,7 @@ function renderCartItems() {
                     <img src="${item.mockupImg || placeholderImg('?',50,50)}" class="w-12 h-12 object-contain rounded border bg-white flex-shrink-0">
                     <div class="truncate">
                         <div class="font-bold text-slate-800 truncate">${item.model} (${item.size})</div>
-                        <div class="text-[11px] text-slate-500">${(item.kind || getProductKind(item.model)) === 'tas' ? `Warna: ${item.color} | ${item.method}` : item.method}</div>
+                        ${(() => { const ik = item.kind || getProductKind(item.model); const t = ik === 'tas' ? ((item.color && item.color !== '-') ? `Warna: ${item.color} | ${item.method}` : item.method) : itemMethodText(item); return t ? `<div class="text-[11px] text-slate-500">${t}</div>` : ''; })()}
                         <div class="text-[10px] text-amber-700">${item.inkNote || ''}</div>
                         <div class="text-[11px] font-semibold text-emerald-700">${priceLine}</div>
                     </div>
@@ -1459,6 +1565,8 @@ function todayDateOnly() {
 function isCustomerDiscountEligible(modelName) {
     const m = (typeof bagModels !== 'undefined' ? bagModels : []).find(x => x.name === modelName);
     if (m && m.noCustomerDiscount === true) return false;
+    if (m && (m.kind === 'nota' || m.kind === 'kartu')) return false;
+    if (m && m.kind === 'tas') return true;
     const n = String(modelName || '').toLowerCase();
     if (/kartu|nota|stiker|sticker|brosur|banner/.test(n)) return false;   // produk non-tas tidak kena diskon
     return /\btas\b/.test(n);
@@ -1777,9 +1885,9 @@ async function downloadCustomerInvoicePDF() {
     pdf.setFont("helvetica", "normal");
 
     cartItems.forEach((item, idx) => {
-        const descText = ((item.kind || getProductKind(item.model)) === 'tas') ? `${item.model} (${item.size}) - Kain: ${item.color}\n${item.inkNote || ''}` : `${item.model} (${item.size})${item.inkNote ? '\n' + item.inkNote : ''}`;
+        const descText = ((item.kind || getProductKind(item.model)) === 'tas') ? `${item.model} (${item.size})${(item.color && item.color !== '-') ? ' - Kain: ' + item.color : ''}\n${item.inkNote || ''}` : `${item.model} (${item.size})${item.inkNote ? '\n' + item.inkNote : ''}`;
         const descLines = pdf.splitTextToSize(descText, 68);
-        const methodLines = pdf.splitTextToSize(item.method, 28);
+        const methodLines = pdf.splitTextToSize(itemMethodText(item) || '-', 28);
         
         const maxLineCount = Math.max(descLines.length, methodLines.length, 1);
         const cellHeight = Math.max(15, maxLineCount * 4.5 + 4);
@@ -2150,9 +2258,9 @@ async function downloadOwnerInvoicePDF(docId, silent = false) {
     pdf.setFont("helvetica", "normal");
 
     o.items.forEach((item, idx) => {
-        const descText = ((item.kind || getProductKind(item.model)) === 'tas') ? `${item.model} (${item.size}) - Kain: ${item.color}\n${item.inkNote || ''}` : `${item.model} (${item.size})${item.inkNote ? '\n' + item.inkNote : ''}`;
+        const descText = ((item.kind || getProductKind(item.model)) === 'tas') ? `${item.model} (${item.size})${(item.color && item.color !== '-') ? ' - Kain: ' + item.color : ''}\n${item.inkNote || ''}` : `${item.model} (${item.size})${item.inkNote ? '\n' + item.inkNote : ''}`;
         const descLines = pdf.splitTextToSize(descText, 68);
-        const methodLines = pdf.splitTextToSize(item.method, 28);
+        const methodLines = pdf.splitTextToSize(itemMethodText(item) || '-', 28);
         
         const maxLineCount = Math.max(descLines.length, methodLines.length, 1);
         const cellHeight = Math.max(15, maxLineCount * 4.5 + 4);
@@ -2328,7 +2436,7 @@ async function saveOrderAndSendWhatsApp() {
     try {
         let itemsDetailText = "";
         cartItems.forEach((it, idx) => {
-            const optLines = ((it.kind || getProductKind(it.model)) === 'tas') ? `\n   - Warna: ${it.color}\n   - Cetak: ${it.method}` : `\n   - Opsi: ${it.method}${it.inkNote ? '\n   - ' + it.inkNote : ''}`;
+            const optLines = ((it.kind || getProductKind(it.model)) === 'tas') ? `${(it.color && it.color !== '-') ? '\n   - Warna: ' + it.color : ''}\n   - Cetak: ${it.method}` : `${itemMethodText(it) ? '\n   - Opsi: ' + itemMethodText(it) : ''}${it.inkNote ? '\n   - ' + it.inkNote : ''}`;
             itemsDetailText += `\n${idx + 1}. *${it.model} (${it.size})*${optLines}\n   - Qty: ${it.qty} Pcs @Rp ${it.unitPrice.toLocaleString('id-ID')}${(it.discountPerPcs > 0) ? ` → *Rp ${Math.round(it.unitPriceFinal).toLocaleString('id-ID')}* (${discountLabel})` : ''} = *Rp ${(it.subtotalFinal ?? it.subtotal).toLocaleString('id-ID')}*`;
         });
 
