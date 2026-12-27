@@ -35,12 +35,15 @@ let storeAddress = "WISMA MAS BLOK G2 NO 10, Tangerang-Banten";
 let storePhone = "0896 3053 9563";
 let storeEmail = "ilhamspunbond@gmail.com";
 let pdfPassword = "ROJAK121";
-let customerMenuHidden = [];   // id menu customer yang disembunyikan admin
+let customerMenuHidden = [];
+let notaPlyOptions = [{ name: '2 Ply', sheets: 2, extra: 0 }, { name: '3 Ply', sheets: 3, extra: 0 }, { name: '4 Ply', sheets: 4, extra: 0 }];   // pilihan lembar ply nota (extra = tambahan harga/pcs)
+let notaPaperColors = ['Putih', 'Kuning', 'Merah Muda', 'Biru', 'Hijau'];   // pilihan warna kertas nota   // id menu customer yang disembunyikan admin
 let ownerWaNumber = "6289630539563";
 let extraColorPrice = 400;
 let currentAdminEventDiscount = 0;
-let affiliateCommissionPercent = 10;   // komisi afiliasi (%), bisa diubah di panel admin
-let affiliateVoucherValue = 30000;
+let affiliateCommissionPct = 7;     // fee/komisi afiliasi (%), diatur di panel admin
+let affiliateVoucherPct = 7;        // voucher (% dari tiap transaksi), diatur di panel admin
+let voucherMinTasQty = 500;         // syarat dapat voucher: minimal pcs tas spunbond dalam 1 transaksi
 let customerDiscountPerPcs = 150;      // diskon khusus pelanggan terdaftar (Rp per pcs, khusus tas spunbond)
 let newCustomerDiscountPerPcs = 150;   // diskon customer baru via link referral (Rp per pcs, PO pertama)     // nilai voucher per transaksi (Rp), bisa diubah di panel admin
 
@@ -142,10 +145,11 @@ try {
     if(localStorage.getItem('ilham_extraColorPrice')) extraColorPrice = parseInt(localStorage.getItem('ilham_extraColorPrice')) || 400;
     if(localStorage.getItem('ilham_adminEventDiscount')) currentAdminEventDiscount = parseInt(localStorage.getItem('ilham_adminEventDiscount')) || 0;
     if(localStorage.getItem('ilham_originCityId')) originCityId = localStorage.getItem('ilham_originCityId');
-    if(localStorage.getItem('ilham_affPercent') !== null) affiliateCommissionPercent = parseFloat(localStorage.getItem('ilham_affPercent'));
+    if(localStorage.getItem('ilham_affCommPct') !== null) affiliateCommissionPct = parseFloat(localStorage.getItem('ilham_affCommPct'));
+    if(localStorage.getItem('ilham_affVoucherPct') !== null) affiliateVoucherPct = parseFloat(localStorage.getItem('ilham_affVoucherPct'));
+    if(localStorage.getItem('ilham_voucherMinQty') !== null) voucherMinTasQty = parseInt(localStorage.getItem('ilham_voucherMinQty')) || 0;
     if(localStorage.getItem('ilham_custDisc') !== null) customerDiscountPerPcs = parseInt(localStorage.getItem('ilham_custDisc')) || 0;
     if(localStorage.getItem('ilham_newCustDisc') !== null) newCustomerDiscountPerPcs = parseInt(localStorage.getItem('ilham_newCustDisc')) || 0;
-    if(localStorage.getItem('ilham_affVoucher') !== null) affiliateVoucherValue = parseInt(localStorage.getItem('ilham_affVoucher')) || 0;
     if(localStorage.getItem('ilham_storeName')) storeName = localStorage.getItem('ilham_storeName');
     if(localStorage.getItem('ilham_storeAddress')) storeAddress = localStorage.getItem('ilham_storeAddress');
     if(localStorage.getItem('ilham_storePhone')) storePhone = localStorage.getItem('ilham_storePhone');
@@ -153,6 +157,8 @@ try {
     if(localStorage.getItem('ilham_pdfPassword')) pdfPassword = localStorage.getItem('ilham_pdfPassword');
     if(pdfPassword === 'ilham123') { pdfPassword = 'ROJAK121'; try { localStorage.setItem('ilham_pdfPassword', pdfPassword); } catch(e) {} }
     try { const mh = JSON.parse(localStorage.getItem('ilham_menuHidden') || '[]'); if(Array.isArray(mh)) customerMenuHidden = mh; } catch(e) {}
+    try { const np = JSON.parse(localStorage.getItem('ilham_notaPly') || 'null'); if(Array.isArray(np) && np.length) notaPlyOptions = np; } catch(e) {}
+    try { const nc = JSON.parse(localStorage.getItem('ilham_notaPaper') || 'null'); if(Array.isArray(nc) && nc.length) notaPaperColors = nc; } catch(e) {}
     if(localStorage.getItem('ilham_ownerWaNumber')) ownerWaNumber = localStorage.getItem('ilham_ownerWaNumber');
     if(localStorage.getItem('ilham_brandLogoUrl')) brandLogoUrl = localStorage.getItem('ilham_brandLogoUrl');
     if(localStorage.getItem('ilham_customStampUrl')) customStampUrl = localStorage.getItem('ilham_customStampUrl');
@@ -177,7 +183,7 @@ async function saveToCloud() {
             const { doc, setDoc } = window.firebaseDeps;
             await setDoc(doc(window.firebaseDb, "config", "master"), {
                 bagModels, bankAccounts, bagColors, inkColors, dtfOptions,
-                extraColorPrice, currentAdminEventDiscount, affiliateCommissionPercent, affiliateVoucherValue, customerDiscountPerPcs, newCustomerDiscountPerPcs, customerMenuHidden, originCityId, storeName, storeAddress,
+                extraColorPrice, currentAdminEventDiscount, affiliateCommissionPct, affiliateVoucherPct, voucherMinTasQty, customerDiscountPerPcs, newCustomerDiscountPerPcs, customerMenuHidden, notaPlyOptions, notaPaperColors, originCityId, storeName, storeAddress,
                 storePhone, storeEmail, pdfPassword, ownerWaNumber,
                 brandLogoUrl, customStampUrl, adminSignatureUrl,
                 knowledgeFaq: typeof knowledgeFaq !== 'undefined' ? knowledgeFaq : [],
@@ -263,6 +269,14 @@ function submitOnboarding() {
     loadCustomerProfileToOrder();
     if(typeof affiliateAfterOnboarding === 'function') affiliateAfterOnboarding();
     if(typeof speakAiGreeting === 'function') speakAiGreeting();
+}
+
+// Nama customer tanpa gelar sapaan (Bosku, Bapak, Ibu, Kak, dst.) untuk invoice/nota/PO
+function cleanCustomerName(name) {
+    let n = String(name || '').trim();
+    const re = /^(bosku|bapak|pak|bu|ibu|kak|kakak|mas|mbak|mba|bro|sis|om|tante|tuan|nyonya|mr\.?|mrs\.?|ms\.?|haji|hj\.?)\s+/i;
+    for (let i = 0; i < 3 && re.test(n); i++) n = n.replace(re, '');
+    return n || String(name || '').trim();
 }
 
 function updateUIWithProfile() {
@@ -438,6 +452,7 @@ function renderAdminPanel() {
             }
         });
         if(modelSelect.options.length > prevVal) modelSelect.value = prevVal;
+        if(typeof applyProductKindUI === 'function') applyProductKindUI();
     }
 
     // Daftar FAQ dirender oleh renderKnowledgeFaqAdmin() di ai-knowledge.js
@@ -1027,9 +1042,102 @@ function renderOwnerHdProductionBox(method, isTwoColors) {
 
 function onCustomerModelChange() { 
     updateCustomerSizesDropdown(); 
-    updateBagCanvas(); 
-    updateProcessedLogos(); 
+    applyProductKindUI();
+    if(getProductKind(getCurrentModel()?.name) === 'tas') { updateBagCanvas(); updateProcessedLogos(); }
     updateLivePricePreview(); 
+}
+
+// ==========================================
+// JENIS PRODUK: tas (sablon/DTF) vs kartu nama vs nota
+// Kartu nama & nota: tanpa pilihan warna tinta/upload logo, cukup desain asli produk.
+// Nota: pilihan lembar ply, warna kertas tiap lembar, dan size nota.
+// ==========================================
+function getProductKind(modelName) {
+    const n = String(modelName || '').toLowerCase();
+    if (/nota/.test(n)) return 'nota';
+    if (/kartu/.test(n)) return 'kartu';
+    return 'tas';
+}
+
+function getCurrentModel() {
+    const sel = document.getElementById('bag-model-select');
+    return bagModels[sel ? (sel.value || 0) : 0] || bagModels[0];
+}
+
+function applyProductKindUI() {
+    const model = getCurrentModel();
+    const kind = getProductKind(model && model.name);
+    const isTas = kind === 'tas';
+    const setHidden = (id, hide) => document.getElementById(id)?.classList.toggle('hidden', hide);
+
+    ['box-fabric-color', 'box-print-method', 'box-logo-upload-1', 'control-panel-box', 'box-production-view', 'lock-position-btn'].forEach(id => setHidden(id, !isTas));
+    if (!isTas) ['sablon-color-mode-box', 'logo-2-container', 'controls-logo-2', 'dtf-size-box', 'logo-layer-1', 'logo-layer-2', 'bag-preview-canvas'].forEach(id => setHidden(id, true));
+    setHidden('product-original-img', isTas);
+    document.querySelectorAll && Array.from(document.querySelectorAll('.web-watermark')).forEach(el => el.classList.toggle('hidden', !isTas));
+    setHidden('nota-options-box', kind !== 'nota');
+
+    const orig = document.getElementById('product-original-img');
+    if (orig && !isTas) orig.src = (model && model.image) || placeholderImg(model ? model.name : 'Produk');
+    const t = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    t('mockup-title-text', isTas ? 'Box 1: Preview Mockup Tas' : 'Desain Asli Produk');
+    t('label-model-title', isTas ? '1. Pilih Model Tas Spunbond' : '1. Pilih Produk');
+    t('label-size-title', kind === 'nota' ? '2. Pilih Size Nota' : (isTas ? '2. Pilih Ukuran Tas (Size)' : '2. Pilih Ukuran / Paket'));
+
+    if (isTas && window._lastProductKind !== 'tas') {
+        setHidden('bag-preview-canvas', false);
+        setHidden('logo-layer-1', false);
+        togglePrintMethod();     // kembalikan tampilan sablon/DTF sesuai pilihan metode
+    }
+    window._lastProductKind = kind;
+    if (kind === 'nota') renderNotaOptions();
+}
+
+function renderNotaOptions() {
+    const plySel = document.getElementById('nota-ply-select');
+    if (!plySel) return;
+    const prev = plySel.value;
+    plySel.innerHTML = notaPlyOptions.map((o, i) => `<option value="${i}">${escapeHtml(o.name)}${o.extra > 0 ? ' (+Rp ' + o.extra.toLocaleString('id-ID') + '/pcs)' : ''}</option>`).join('');
+    if (prev !== '' && notaPlyOptions[parseInt(prev)]) plySel.value = prev;
+    renderNotaPaperSelects();
+}
+
+function renderNotaPaperSelects() {
+    const box = document.getElementById('nota-paper-colors');
+    if (!box) return;
+    const ply = notaPlyOptions[parseInt(document.getElementById('nota-ply-select')?.value || 0)] || notaPlyOptions[0] || { sheets: 2 };
+    const sheets = Math.max(1, ply.sheets || 2);
+    const prevVals = [];
+    for (let i = 1; i <= sheets; i++) prevVals.push(document.getElementById('nota-paper-' + i)?.value || '');
+    let html = '';
+    for (let i = 1; i <= sheets; i++) {
+        const def = notaPaperColors[(i - 1) % notaPaperColors.length];
+        const cur = prevVals[i - 1] && notaPaperColors.includes(prevVals[i - 1]) ? prevVals[i - 1] : def;
+        html += `<div><label class="block text-[11px] font-semibold text-slate-500 mb-1">Lembar ${i}${i === 1 ? ' (paling atas)' : ''}</label>
+            <select id="nota-paper-${i}" onchange="onNotaOptionChange()" class="w-full bg-white border border-slate-300 rounded-xl p-2.5 text-xs font-medium outline-none">
+            ${notaPaperColors.map(c => `<option value="${escapeHtml(c)}" ${c === cur ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select></div>`;
+    }
+    box.innerHTML = html;
+}
+
+function onNotaOptionChange() {
+    renderNotaPaperSelects();
+    updateLivePricePreview();
+}
+
+function getNotaSelection() {
+    const idx = parseInt(document.getElementById('nota-ply-select')?.value || 0) || 0;
+    const ply = notaPlyOptions[idx] || notaPlyOptions[0] || { name: '2 Ply', sheets: 2, extra: 0 };
+    const colors = [];
+    for (let i = 1; i <= Math.max(1, ply.sheets || 2); i++) colors.push(document.getElementById('nota-paper-' + i)?.value || notaPaperColors[(i - 1) % notaPaperColors.length]);
+    return { ply, colors };
+}
+
+// teks pilihan untuk item non-tas (dipakai keranjang, invoice, WhatsApp)
+function describeItemOptions(item) {
+    const kind = item.kind || getProductKind(item.model);
+    if (kind === 'tas') return null;
+    if (kind === 'nota') return { method: item.method || '', note: item.inkNote || '' };
+    return { method: item.method || 'Desain Asli', note: '' };
 }
 
 function onCustomerSizeSelect() { 
@@ -1199,6 +1307,11 @@ function calculateItemPrice() {
     if(found) basePrice = found.price;
 
     let unitPrice = basePrice;
+    const kind = getProductKind(currentModel.name);
+    if(kind !== 'tas') {   // kartu nama & nota: harga ukuran (+ tambahan ply untuk nota), tanpa biaya cetak tas
+        if(kind === 'nota') unitPrice += (getNotaSelection().ply.extra || 0);
+        return unitPrice;
+    }
     const method = document.getElementById('print-method').value;
     if(method === 'dtf') {
         const dtfPrice = parseInt(document.getElementById('dtf-size-select').value) || 2000;
@@ -1210,10 +1323,11 @@ function calculateItemPrice() {
 }
 
 async function addItemToCart() {
-    if(!rawCustomerLogoImg1) return alert("Silakan upload minimal Logo / Desain Utama terlebih dahulu!");
-    
     const mIndex = document.getElementById('bag-model-select').value || 0;
     const currentModel = bagModels[mIndex] || bagModels[0];
+    const kind = getProductKind(currentModel.name);
+    if(kind === 'tas' && !rawCustomerLogoImg1) return alert("Silakan upload minimal Logo / Desain Utama terlebih dahulu!");
+
     const sizeName = document.getElementById('bag-size-select').value;
     const qty = parseInt(document.getElementById('item-qty').value) || 500;
     const method = document.getElementById('print-method').value;
@@ -1233,19 +1347,32 @@ async function addItemToCart() {
     } catch(e) { console.log("Mockup capture error:", e); }
 
     const hdCanvas = document.getElementById('owner-hd-canvas');
-    const cleanLogoDataUrl = hdCanvas ? hdCanvas.toDataURL('image/png') : "";
+    const cleanLogoDataUrl = (kind === 'tas' && hdCanvas) ? hdCanvas.toDataURL('image/png') : "";
+
+    let colorVal = activeColorName, methodVal = printMethodName, inkNoteVal = document.getElementById('production-ink-notes').textContent;
+    let extra = {};
+    if(kind === 'kartu') {
+        colorVal = '-'; methodVal = 'Desain Asli'; inkNoteVal = '';
+    } else if(kind === 'nota') {
+        const sel = getNotaSelection();
+        colorVal = '-'; methodVal = sel.ply.name;
+        inkNoteVal = 'Warna kertas: ' + sel.colors.map((c, i) => `Lembar ${i + 1} ${c}`).join(', ');
+        extra = { notaPly: sel.ply.name, notaPaper: sel.colors };
+    }
 
     cartItems.push({
+        kind,
         model: currentModel.name,
         size: sizeName,
-        color: activeColorName,
-        method: printMethodName,
+        color: colorVal,
+        method: methodVal,
         qty: qty,
         unitPrice: unitPrice,
         subtotal: unitPrice * qty,
         mockupImg: mockupBase64,
         cleanLogo: cleanLogoDataUrl,
-        inkNote: document.getElementById('production-ink-notes').textContent
+        inkNote: inkNoteVal,
+        ...extra
     });
 
     renderCartItems();
@@ -1278,7 +1405,7 @@ function renderCartItems() {
                     <img src="${item.mockupImg || placeholderImg('?',50,50)}" class="w-12 h-12 object-contain rounded border bg-white flex-shrink-0">
                     <div class="truncate">
                         <div class="font-bold text-slate-800 truncate">${item.model} (${item.size})</div>
-                        <div class="text-[11px] text-slate-500">Warna: ${item.color} | ${item.method}</div>
+                        <div class="text-[11px] text-slate-500">${(item.kind || getProductKind(item.model)) === 'tas' ? `Warna: ${item.color} | ${item.method}` : item.method}</div>
                         <div class="text-[10px] text-amber-700">${item.inkNote || ''}</div>
                         <div class="text-[11px] font-semibold text-emerald-700">${priceLine}</div>
                     </div>
@@ -1399,12 +1526,12 @@ function computeCartFinancials() {
     const totalDiscount = Math.min(currentAdminEventDiscount || 0, grandSubtotal);   // diskon event admin (flat)
     const afterDisc = grandSubtotal - totalDiscount;
     const rawVoucher = (typeof getVoucherDiscountForCart === 'function') ? getVoucherDiscountForCart() : 0;
-    const voucherDiscount = Math.max(0, Math.min(rawVoucher, afterDisc));
+    const voucherDiscount = Math.max(0, Math.floor(Math.min(rawVoucher, afterDisc)));   // saldo voucher (Rp), tidak melebihi nilai barang
     const netGoods = afterDisc - voucherDiscount;           // nilai barang setelah semua diskon (dasar komisi afiliasi)
     const region = getShippingRegion();
     const grandTotal = netGoods + selectedShippingCost;
     const dpVal = region === 'luar' ? grandTotal * 0.50 : 0;
-    return { itemDetails, mode, discountLabel, grandSubtotalOriginal, customerDiscountTotal, totalQty, grandSubtotal, totalWeightGrams, qtyDiscount, totalDiscount, voucherDiscount, netGoods, region, grandTotal, dpVal };
+    return { tasQty: eligibleQty, itemDetails, mode, discountLabel, grandSubtotalOriginal, customerDiscountTotal, totalQty, grandSubtotal, totalWeightGrams, qtyDiscount, totalDiscount, voucherDiscount, netGoods, region, grandTotal, dpVal };
 }
 
 async function updateCartTotals() {
@@ -1524,13 +1651,17 @@ function applyCloudData(data) {
         safeLocalStorageSet('ilham_adminEventDiscount', currentAdminEventDiscount);
     }
 
-    if(data.affiliateCommissionPercent !== undefined) {
-        affiliateCommissionPercent = Number(data.affiliateCommissionPercent) || 0;
-        safeLocalStorageSet('ilham_affPercent', affiliateCommissionPercent);
+    if(data.affiliateCommissionPct !== undefined) {
+        affiliateCommissionPct = Number(data.affiliateCommissionPct) || 0;
+        safeLocalStorageSet('ilham_affCommPct', affiliateCommissionPct);
     }
-    if(data.affiliateVoucherValue !== undefined) {
-        affiliateVoucherValue = parseInt(data.affiliateVoucherValue) || 0;
-        safeLocalStorageSet('ilham_affVoucher', affiliateVoucherValue);
+    if(data.affiliateVoucherPct !== undefined) {
+        affiliateVoucherPct = Number(data.affiliateVoucherPct) || 0;
+        safeLocalStorageSet('ilham_affVoucherPct', affiliateVoucherPct);
+    }
+    if(data.voucherMinTasQty !== undefined) {
+        voucherMinTasQty = parseInt(data.voucherMinTasQty) || 0;
+        safeLocalStorageSet('ilham_voucherMinQty', voucherMinTasQty);
     }
     if(typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
     if(typeof renderAffiliateCard === 'function') renderAffiliateCard();
@@ -1543,6 +1674,15 @@ function applyCloudData(data) {
         newCustomerDiscountPerPcs = parseInt(data.newCustomerDiscountPerPcs) || 0;
         safeLocalStorageSet('ilham_newCustDisc', newCustomerDiscountPerPcs);
     }
+    if(Array.isArray(data.notaPlyOptions) && data.notaPlyOptions.length) {
+        notaPlyOptions = data.notaPlyOptions;
+        safeLocalStorageSet('ilham_notaPly', JSON.stringify(notaPlyOptions));
+    }
+    if(Array.isArray(data.notaPaperColors) && data.notaPaperColors.length) {
+        notaPaperColors = data.notaPaperColors;
+        safeLocalStorageSet('ilham_notaPaper', JSON.stringify(notaPaperColors));
+    }
+    if(typeof renderNotaOptions === 'function') renderNotaOptions();
     if(Array.isArray(data.customerMenuHidden)) {
         customerMenuHidden = data.customerMenuHidden;
         safeLocalStorageSet('ilham_menuHidden', JSON.stringify(customerMenuHidden));
@@ -1595,8 +1735,7 @@ async function downloadCustomerInvoicePDF() {
         try { pdf.addImage(brandLogoUrl, 'PNG', 15, 8, 30, 24); } catch(e) {}
     }
 
-    let safeTitle = (customerProfile.title && customerProfile.title !== "undefined");
-    let safeName = (customerProfile.name && customerProfile.name !== "undefined") ? customerProfile.name : "Rojak";
+    let safeName = cleanCustomerName((customerProfile.name && customerProfile.name !== "undefined") ? customerProfile.name : "Rojak");
 
     pdf.setTextColor(15, 23, 42); pdf.setFont("helvetica", "bold"); pdf.setFontSize(14);
     pdf.text(storeName.toUpperCase(), brandLogoUrl ? 50 : 15, 16);
@@ -1613,7 +1752,7 @@ async function downloadCustomerInvoicePDF() {
     pdf.setTextColor(15, 23, 42); pdf.setFont("helvetica", "bold"); pdf.setFontSize(10);
     pdf.text("INFORMASI PELANGGAN:", 15, 48);
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(8.5);
-    pdf.text(`Nama: ${safeTitle} ${safeName} (${customerProfile.wa || '-'})`, 15, 54);
+    pdf.text(`Nama: ${safeName} (${customerProfile.wa || '-'})`, 15, 54);
     
     const addressLines = pdf.splitTextToSize(`Alamat Pengiriman: ${customerProfile.address || '-'}`, 110);
     pdf.text(addressLines, 15, 60);
@@ -1638,7 +1777,7 @@ async function downloadCustomerInvoicePDF() {
     pdf.setFont("helvetica", "normal");
 
     cartItems.forEach((item, idx) => {
-        const descText = `${item.model} (${item.size}) - Kain: ${item.color}\n${item.inkNote || ''}`;
+        const descText = ((item.kind || getProductKind(item.model)) === 'tas') ? `${item.model} (${item.size}) - Kain: ${item.color}\n${item.inkNote || ''}` : `${item.model} (${item.size})${item.inkNote ? '\n' + item.inkNote : ''}`;
         const descLines = pdf.splitTextToSize(descText, 68);
         const methodLines = pdf.splitTextToSize(item.method, 28);
         
@@ -1726,7 +1865,7 @@ async function downloadCustomerInvoicePDF() {
         pdf.splitTextToSize(`- Bank ${b.bank}: ${b.acc} (a.n ${b.owner})`, 172).forEach(l => bankLines.push(l));
     });
     pdf.setFont("helvetica", "bold");
-    const thanksLines = pdf.splitTextToSize(`Terima kasih ${safeTitle} ${safeName} telah mempercayakan pemesanan tas custom di ${storeName}!`, 180);
+    const thanksLines = pdf.splitTextToSize(`Terima kasih ${safeName} telah mempercayakan pemesanan tas custom di ${storeName}!`, 180);
     const blockH = 9 + bankLines.length * 4.6 + 5 + thanksLines.length * 4.6;
     const bankY = pageH - 12 - blockH;
     if(startY + 6 > bankY) { pdf.addPage(); }
@@ -1908,7 +2047,7 @@ async function toggleOrderStatus(docId, currentStatus) {
         try {
             const r = await creditAffiliateForOrder(docId);
             if(r && (r.commission > 0 || r.voucher)) {
-                alert("✅ Lunas.\n" + (r.commission > 0 ? `Komisi Rp ${r.commission.toLocaleString('id-ID')} masuk ke afiliasi ${r.refCode}.\n` : "") + (r.voucher ? "Pembeli mendapat +1 voucher untuk PO berikutnya." : ""));
+                alert("✅ Lunas.\n" + (r.commission > 0 ? `Komisi Rp ${r.commission.toLocaleString('id-ID')} masuk ke afiliasi ${r.refCode}.\n` : "") + (r.voucher > 0 ? `Pembeli mendapat voucher Rp ${Math.round(r.voucher).toLocaleString('id-ID')} untuk PO berikutnya.` : ""));
             }
         } catch(e) { console.error("Gagal kredit afiliasi:", e); alert("Status LUNAS tersimpan, tapi komisi/voucher gagal diproses. Cek koneksi lalu ubah status ulang."); }
     }
@@ -1943,6 +2082,7 @@ async function downloadOwnerPoHD(docId) {
     if(!docSnap.exists()) return alert("Data PO tidak ditemukan!");
     const o = docSnap.data();
 
+    if(o.items && o.items[0] && !o.items[0].cleanLogo && getProductKind(o.items[0].model) !== 'tas') return alert("Produk ini memakai desain asli (tanpa file logo HD).");
     if(!o.items || o.items.length === 0 || !o.items[0].cleanLogo) return alert("File logo HD tidak tersedia pada PO ini.");
     
     const link = document.createElement('a');
@@ -1987,7 +2127,7 @@ async function downloadOwnerInvoicePDF(docId, silent = false) {
 
     pdf.setFont("helvetica", "bold"); pdf.text("DATA PEMESAN:", 15, 62);
     pdf.setFont("helvetica", "normal"); pdf.setFontSize(8.5);
-    pdf.text(`Nama: ${o.name} (${o.wa})`, 15, 68);
+    pdf.text(`Nama: ${cleanCustomerName(o.name)} (${o.wa})`, 15, 68);
     
     const ownerAddressLines = pdf.splitTextToSize(`Alamat Kirim: ${o.address}`, 110);
     pdf.text(ownerAddressLines, 15, 74);
@@ -2010,7 +2150,7 @@ async function downloadOwnerInvoicePDF(docId, silent = false) {
     pdf.setFont("helvetica", "normal");
 
     o.items.forEach((item, idx) => {
-        const descText = `${item.model} (${item.size}) - Kain: ${item.color}\n${item.inkNote || ''}`;
+        const descText = ((item.kind || getProductKind(item.model)) === 'tas') ? `${item.model} (${item.size}) - Kain: ${item.color}\n${item.inkNote || ''}` : `${item.model} (${item.size})${item.inkNote ? '\n' + item.inkNote : ''}`;
         const descLines = pdf.splitTextToSize(descText, 68);
         const methodLines = pdf.splitTextToSize(item.method, 28);
         
@@ -2134,18 +2274,17 @@ async function saveOrderAndSendWhatsApp() {
     }
     if(cartItems.length === 0) return alert("Keranjang pesanan masih kosong!");
 
-    let safeTitle = (customerProfile.title && customerProfile.title !== "undefined") ? customerProfile.title : "Bosku";
-    let safeName = (customerProfile.name && customerProfile.name !== "undefined") ? customerProfile.name : "Rojak";
+    let safeName = cleanCustomerName((customerProfile.name && customerProfile.name !== "undefined") ? customerProfile.name : "Rojak");
 
     const orderId = "PO-" + Math.floor(1000 + Math.random() * 9000);
     const F = computeCartFinancials();
-    const { totalQty, grandSubtotal, qtyDiscount, totalDiscount, voucherDiscount, netGoods, grandTotal, region, dpVal, customerDiscountTotal, itemDetails, discountLabel } = F;
+    const { totalQty, grandSubtotal, qtyDiscount, totalDiscount, voucherDiscount, netGoods, grandTotal, region, dpVal, customerDiscountTotal, itemDetails, discountLabel, tasQty } = F;
     const grandSubtotalAfterDisc = grandSubtotal - totalDiscount;
-    const affFields = (typeof affiliateOrderFields === 'function') ? affiliateOrderFields(netGoods, voucherDiscount) : {};
+    const affFields = (typeof affiliateOrderFields === 'function') ? affiliateOrderFields(netGoods, voucherDiscount, tasQty) : {};
 
     // Pakai voucher: dikurangi dulu (atomik) agar tidak terpakai ganda
     if(voucherDiscount > 0) {
-        try { await consumeVoucher(); }
+        try { await consumeVoucher(Math.round(voucherDiscount)); }
         catch(e) {
             console.error(e);
             return alert("Voucher tidak bisa dipakai (sudah terpakai atau koneksi bermasalah). Hilangkan centang voucher lalu coba lagi.");
@@ -2154,7 +2293,7 @@ async function saveOrderAndSendWhatsApp() {
 
     const newOrder = {
         id: orderId, 
-        name: `${safeTitle} ${safeName}`, 
+        name: `${safeName}`, 
         wa: customerProfile.wa, 
         address: customerProfile.address, // <-- Otomatis menggunakan alamat profil customer
         region: region, 
@@ -2184,19 +2323,20 @@ async function saveOrderAndSendWhatsApp() {
     } catch(e) {
         console.error("Gagal simpan pesanan ke Firebase:", e);
     }
-    if(!cloudSaved && voucherDiscount > 0) { try { await refundVoucher(); } catch(e) {} }
+    if(!cloudSaved && voucherDiscount > 0) { try { await refundVoucher(Math.round(voucherDiscount)); } catch(e) {} }
 
     try {
         let itemsDetailText = "";
         cartItems.forEach((it, idx) => {
-            itemsDetailText += `\n${idx + 1}. *${it.model} (${it.size})*\n   - Warna: ${it.color}\n   - Cetak: ${it.method}\n   - Qty: ${it.qty} Pcs @Rp ${it.unitPrice.toLocaleString('id-ID')}${(it.discountPerPcs > 0) ? ` → *Rp ${Math.round(it.unitPriceFinal).toLocaleString('id-ID')}* (${discountLabel})` : ''} = *Rp ${(it.subtotalFinal ?? it.subtotal).toLocaleString('id-ID')}*`;
+            const optLines = ((it.kind || getProductKind(it.model)) === 'tas') ? `\n   - Warna: ${it.color}\n   - Cetak: ${it.method}` : `\n   - Opsi: ${it.method}${it.inkNote ? '\n   - ' + it.inkNote : ''}`;
+            itemsDetailText += `\n${idx + 1}. *${it.model} (${it.size})*${optLines}\n   - Qty: ${it.qty} Pcs @Rp ${it.unitPrice.toLocaleString('id-ID')}${(it.discountPerPcs > 0) ? ` → *Rp ${Math.round(it.unitPriceFinal).toLocaleString('id-ID')}* (${discountLabel})` : ''} = *Rp ${(it.subtotalFinal ?? it.subtotal).toLocaleString('id-ID')}*`;
         });
 
         let paymentInstruction = region === 'jabodetabek' 
             ? `🚚 *Ket. Pembayaran:* Wilayah Jabodetabek (*Sistem COD / Bayar di Tempat*).` 
             : `⚠️ *Ket. Pembayaran:* Wilayah Luar Jabodetabek (*Wajib DP 50% sebesar Rp ${Math.round(dpVal).toLocaleString('id-ID')}*).`;
 
-        let waMessage = `Halo Owner *${storeName}*, saya *${safeTitle} ${safeName}* ingin memesan custom tas dengan rincian berikut:\n\n📦 *No PO:* ${orderId}\n👤 *Nama:* ${safeTitle} ${safeName} (${customerProfile.wa})\n📍 *Alamat Tujuan:* ${customerProfile.address}\n\n*Daftar Item Pesanan:*${itemsDetailText}\n\n📦 *Kurir (${selectedCourierName}):* Rp ${selectedShippingCost.toLocaleString('id-ID')}\n💰 *Total Keseluruhan (＋Ongkir):* *Rp ${Math.round(grandTotal).toLocaleString('id-ID')}*\n${paymentInstruction}\n\nMohon segera diproses ya bosku, terima kasih! 🙏`;
+        let waMessage = `Halo Owner *${storeName}*, saya *${safeName}* ingin memesan custom tas dengan rincian berikut:\n\n📦 *No PO:* ${orderId}\n👤 *Nama:* ${safeName} (${customerProfile.wa})\n📍 *Alamat Tujuan:* ${customerProfile.address}\n\n*Daftar Item Pesanan:*${itemsDetailText}\n\n📦 *Kurir (${selectedCourierName}):* Rp ${selectedShippingCost.toLocaleString('id-ID')}\n💰 *Total Keseluruhan (＋Ongkir):* *Rp ${Math.round(grandTotal).toLocaleString('id-ID')}*\n${paymentInstruction}\n\nMohon segera diproses ya bosku, terima kasih! 🙏`;
 
         if(affFields.refCode) waMessage += `\n\n🤝 *Kode Referral:* ${affFields.refCode}`;
         if(voucherDiscount > 0) waMessage += `\n🎟️ *Voucher dipakai:* Rp ${Math.round(voucherDiscount).toLocaleString('id-ID')}`;
@@ -2342,6 +2482,7 @@ function openAdminPanel() {
     adminView.classList.remove('hidden');
     renderAdminPanel();
     if (typeof syncAffiliateAdminInputs === 'function') syncAffiliateAdminInputs();
+    syncNotaAdminInputs();
     adminBackToMenu();
     try { adminView.scrollTop = 0; } catch (e) {}
 }
@@ -2385,4 +2526,33 @@ function saveMenuSettings() {
     renderCustomerNav();
     clearTimeout(window._saveMenuTimer);
     window._saveMenuTimer = setTimeout(() => { if (typeof saveToCloud === 'function') saveToCloud(); }, 800);
+}
+
+
+// ----- Admin: opsi nota (ply & warna kertas) -----
+function parsePlyText(text) {
+    return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+        const parts = l.split('|');
+        const name = parts[0].trim();
+        const m = name.match(/\d+/);
+        return { name, sheets: m ? Math.min(10, Math.max(1, parseInt(m[0]))) : 2, extra: parseInt(String(parts[1] || '0').replace(/[^0-9]/g, '')) || 0 };
+    });
+}
+
+function syncNotaAdminInputs() {
+    const a = document.getElementById('admin-nota-ply');
+    const b = document.getElementById('admin-nota-paper');
+    if (a && document.activeElement !== a) a.value = notaPlyOptions.map(o => `${o.name}|${o.extra}`).join('\n');
+    if (b && document.activeElement !== b) b.value = notaPaperColors.join('\n');
+}
+
+function saveNotaOptions() {
+    const ply = parsePlyText(document.getElementById('admin-nota-ply')?.value);
+    const colors = String(document.getElementById('admin-nota-paper')?.value || '').split('\n').map(x => x.trim()).filter(Boolean);
+    if (ply.length) { notaPlyOptions = ply; safeLocalStorageSet('ilham_notaPly', JSON.stringify(ply)); }
+    if (colors.length) { notaPaperColors = colors; safeLocalStorageSet('ilham_notaPaper', JSON.stringify(colors)); }
+    renderNotaOptions();
+    updateLivePricePreview();
+    clearTimeout(window._saveNotaTimer);
+    window._saveNotaTimer = setTimeout(() => { if (typeof saveToCloud === 'function') saveToCloud(); }, 800);
 }

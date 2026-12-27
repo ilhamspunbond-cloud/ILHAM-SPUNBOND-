@@ -115,7 +115,7 @@ async function ensureAffiliateAccount() {
         commissionPaidTotal: 0,
         referralOrders: 0,
         referredCustomers: 0,
-        voucherCount: 0
+        voucherBalance: 0
     });
     customerProfile.affCode = code;
     safeLocalStorageSet('ilham_customerProfile', JSON.stringify(customerProfile));
@@ -201,9 +201,10 @@ async function showInviteBanner() {
 function setTxt(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
 
 function renderAffiliateCard() {
-    setTxt('aff-pct-text', (Number(affiliateCommissionPercent) || 0) + '%');
-    setTxt('aff-pct-text-2', (Number(affiliateCommissionPercent) || 0) + '%');
-    setTxt('aff-voucher-text', affRp(affiliateVoucherValue));
+    setTxt('aff-pct-text', (Number(affiliateCommissionPct) || 0) + '%');
+    setTxt('aff-pct-text-2', (Number(affiliateCommissionPct) || 0) + '%');
+    setTxt('aff-voucher-text', (Number(affiliateVoucherPct) || 0) + '%');
+    setTxt('aff-voucher-min', (parseInt(voucherMinTasQty) || 0).toLocaleString('id-ID'));
     setTxt('aff-newdisc-text', affRp(Math.max(Number(customerDiscountPerPcs) || 0, Number(newCustomerDiscountPerPcs) || 0)));
 
     const code = customerProfile && customerProfile.affCode;
@@ -217,24 +218,23 @@ function renderAffiliateCard() {
     setTxt('aff-commission-total', affRp(a.commissionEarnedTotal));
     setTxt('aff-referred-customers', (a.referredCustomers || 0) + ' orang');
     setTxt('aff-referral-orders', (a.referralOrders || 0) + ' PO');
-    setTxt('aff-voucher-count', (a.voucherCount || 0) + ' voucher');
+    setTxt('aff-voucher-count', affRp(a.voucherBalance));
 
     // voucher di area keranjang
-    const vCount = a.voucherCount || 0;
+    const vCount = Math.floor(a.voucherBalance || 0);
     const box = document.getElementById('voucher-box');
     const chk = document.getElementById('use-voucher');
     if (box) box.classList.toggle('hidden', vCount <= 0);
     if (chk && vCount <= 0) chk.checked = false;
-    setTxt('voucher-box-count', vCount);
-    setTxt('voucher-box-value', affRp(affiliateVoucherValue));
+    setTxt('voucher-box-count', affRp(vCount));
     if (typeof renderCartItems === 'function') renderCartItems();   // harga & diskon ikut diperbarui
     if (typeof updateLivePricePreview === 'function') { try { updateLivePricePreview(); } catch (e) {} }
 }
 
 function getVoucherDiscountForCart() {
     const chk = document.getElementById('use-voucher');
-    if (chk && chk.checked && myAffiliate && (myAffiliate.voucherCount || 0) > 0) {
-        return Number(affiliateVoucherValue) || 0;
+    if (chk && chk.checked && myAffiliate && (myAffiliate.voucherBalance || 0) > 0) {
+        return Math.floor(myAffiliate.voucherBalance);   // seluruh saldo; dibatasi nilai barang saat hitung total
     }
     return 0;
 }
@@ -271,37 +271,41 @@ function requestCommissionPayout() {
 }
 
 // ---------- Data tambahan di dokumen PO ----------
-function affiliateOrderFields(netGoods, voucherDiscount) {
+function affiliateOrderFields(netGoods, voucherDiscount, tasQty) {
     const ownCode = customerProfile.affCode || '';
     const refCode = (customerProfile.referredBy && customerProfile.referredBy !== ownCode) ? customerProfile.referredBy : '';
-    const pct = Number(affiliateCommissionPercent) || 0;
+    const pct = Number(affiliateCommissionPct) || 0;
+    const vPct = Number(affiliateVoucherPct) || 0;
+    const qualifies = (tasQty || 0) >= (parseInt(voucherMinTasQty) || 0) && (tasQty || 0) > 0;   // hanya yang pesan tas spunbond minimal sekian pcs
     return {
         customerCode: ownCode,
         brand: customerProfile.store || '',
         refCode,
         voucherUsed: Math.round(voucherDiscount || 0),
         affiliateCommissionPct: pct,
-        affiliateCommission: refCode ? Math.round((netGoods || 0) * pct / 100) : 0
+        affiliateCommission: refCode ? Math.round((netGoods || 0) * pct / 100) : 0,
+        voucherEarnPct: vPct,
+        voucherEarned: (ownCode && qualifies) ? Math.round((netGoods || 0) * vPct / 100) : 0
     };
 }
 
 // ---------- Voucher (atomik) ----------
-async function consumeVoucher() {
+async function consumeVoucher(amount) {
     if (!fbAffReady() || !customerProfile.affCode) throw new Error('Akun afiliasi belum siap');
     const { doc, runTransaction } = window.firebaseDeps;
     const ref = doc(window.firebaseDb, 'affiliates', customerProfile.affCode);
     await runTransaction(window.firebaseDb, async (tx) => {
         const snap = await tx.get(ref);
-        const n = snap.exists() ? (snap.data().voucherCount || 0) : 0;
-        if (n <= 0) throw new Error('Voucher habis');
-        tx.update(ref, { voucherCount: n - 1 });
+        const bal = snap.exists() ? (snap.data().voucherBalance || 0) : 0;
+        if (!(amount > 0) || bal < amount) throw new Error('Saldo voucher tidak cukup');
+        tx.update(ref, { voucherBalance: bal - amount });
     });
 }
 
-async function refundVoucher() {
-    if (!fbAffReady() || !customerProfile.affCode) return;
+async function refundVoucher(amount) {
+    if (!fbAffReady() || !customerProfile.affCode || !(amount > 0)) return;
     const { doc, setDoc, increment } = window.firebaseDeps;
-    await setDoc(doc(window.firebaseDb, 'affiliates', customerProfile.affCode), { voucherCount: increment(1) }, { merge: true });
+    await setDoc(doc(window.firebaseDb, 'affiliates', customerProfile.affCode), { voucherBalance: increment(amount) }, { merge: true });
 }
 
 // ---------- Admin: kredit komisi + voucher saat PO LUNAS (sekali per PO) ----------
@@ -309,7 +313,7 @@ async function creditAffiliateForOrder(orderId) {
     if (!fbAffReady()) return null;
     const { doc, runTransaction, increment } = window.firebaseDeps;
     const db = window.firebaseDb;
-    let result = { commission: 0, refCode: '', voucher: false };
+    let result = { commission: 0, refCode: '', voucher: 0 };
     await runTransaction(db, async (tx) => {
         const oRef = doc(db, 'orders', orderId);
         const snap = await tx.get(oRef);
@@ -327,9 +331,12 @@ async function creditAffiliateForOrder(orderId) {
             result.commission = c; result.refCode = o.refCode;
         }
         if (o.customerCode && !o.voucherIssued) {
-            tx.set(doc(db, 'affiliates', o.customerCode), { voucherCount: increment(1), paidOrders: increment(1) }, { merge: true });
+            const earned = Number(o.voucherEarned) || 0;
+            const patch = { paidOrders: increment(1) };
+            if (earned > 0) patch.voucherBalance = increment(earned);
+            tx.set(doc(db, 'affiliates', o.customerCode), patch, { merge: true });
             upd.voucherIssued = true;
-            result.voucher = true;
+            result.voucher = earned;
         }
         if (Object.keys(upd).length) tx.set(oRef, upd, { merge: true });
     });
@@ -351,11 +358,15 @@ async function reverseAffiliateForOrder(orderId) {
         const refSnap = refRef ? await tx.get(refRef) : null;
 
         if (buyerSnap && buyerSnap.exists()) {
-            let n = buyerSnap.data().voucherCount || 0;
-            if (o.voucherUsed > 0) n += 1;        // voucher yang dipakai dikembalikan
+            const d = buyerSnap.data();
+            let bal = d.voucherBalance || 0;
             const upd = {};
-            if (o.voucherIssued) { n = Math.max(0, n - 1); upd.paidOrders = Math.max(0, (buyerSnap.data().paidOrders || 0) - 1); }   // voucher hadiah PO ini ditarik
-            upd.voucherCount = n;
+            if (o.voucherUsed > 0) bal += Math.round(o.voucherUsed);          // saldo voucher yang dipakai dikembalikan
+            if (o.voucherIssued) {                                           // voucher hadiah PO ini ditarik
+                bal = Math.max(0, bal - (Number(o.voucherEarned) || 0));
+                upd.paidOrders = Math.max(0, (d.paidOrders || 0) - 1);
+            }
+            upd.voucherBalance = bal;
             tx.update(buyerRef, upd);
         }
         if (refSnap && refSnap.exists()) {
@@ -374,8 +385,10 @@ async function reverseAffiliateForOrder(orderId) {
 function syncAffiliateAdminInputs() {
     const p = document.getElementById('admin-aff-percent');
     const v = document.getElementById('admin-aff-voucher');
-    if (p && document.activeElement !== p) p.value = affiliateCommissionPercent;
-    if (v && document.activeElement !== v) v.value = affiliateVoucherValue;
+    const vm = document.getElementById('admin-aff-voucher-min');
+    if (p && document.activeElement !== p) p.value = affiliateCommissionPct;
+    if (v && document.activeElement !== v) v.value = affiliateVoucherPct;
+    if (vm && document.activeElement !== vm) vm.value = voucherMinTasQty;
     const c1 = document.getElementById('admin-cust-disc');
     const c2 = document.getElementById('admin-newcust-disc');
     if (c1 && document.activeElement !== c1) c1.value = customerDiscountPerPcs;
@@ -395,16 +408,24 @@ function saveCustomerDiscountSettings() {
 function saveAffiliateSettings() {
     const p = document.getElementById('admin-aff-percent');
     const v = document.getElementById('admin-aff-voucher');
+    const vm = document.getElementById('admin-aff-voucher-min');
     if (p) {
         let pct = parseFloat(p.value);
         if (isNaN(pct) || pct < 0) pct = 0;
         if (pct > 100) pct = 100;
-        affiliateCommissionPercent = pct;
-        safeLocalStorageSet('ilham_affPercent', pct);
+        affiliateCommissionPct = pct;
+        safeLocalStorageSet('ilham_affCommPct', pct);
     }
     if (v) {
-        affiliateVoucherValue = Math.max(0, parseInt(v.value) || 0);
-        safeLocalStorageSet('ilham_affVoucher', affiliateVoucherValue);
+        let vp = parseFloat(v.value);
+        if (isNaN(vp) || vp < 0) vp = 0;
+        if (vp > 100) vp = 100;
+        affiliateVoucherPct = vp;
+        safeLocalStorageSet('ilham_affVoucherPct', vp);
+    }
+    if (vm) {
+        voucherMinTasQty = Math.max(0, parseInt(vm.value) || 0);
+        safeLocalStorageSet('ilham_voucherMinQty', voucherMinTasQty);
     }
     renderAffiliateCard();
     clearTimeout(window._saveAffTimer);
@@ -440,7 +461,7 @@ async function loadAffiliateAdmin() {
                     <span>Komisi tersedia: <b class="text-emerald-300">${affRp(a.commissionBalance)}</b></span>
                     <span>Total komisi: <b class="text-slate-200">${affRp(a.commissionEarnedTotal)}</b></span>
                     <span>Sudah dibayar: <b class="text-slate-200">${affRp(a.commissionPaidTotal)}</b></span>
-                    <span>Voucher: <b class="text-slate-200">${a.voucherCount || 0}</b></span>
+                    <span>Saldo voucher: <b class="text-slate-200">${affRp(a.voucherBalance)}</b></span>
                     <span>Customer diajak: <b class="text-slate-200">${a.referredCustomers || 0}</b></span>
                     <span>PO referral lunas: <b class="text-slate-200">${a.referralOrders || 0}</b></span>
                 </div>
@@ -583,7 +604,7 @@ async function adminRegisterCustomer() {
                 code, name, store, wa, waNorm: normalizeWaNumber(wa), title: 'Bosku', address,
                 referredBy: '', createdAt: Date.now(), createdBy: 'admin',
                 commissionBalance: 0, commissionEarnedTotal: 0, commissionPaidTotal: 0,
-                referralOrders: 0, referredCustomers: 0, voucherCount: 0
+                referralOrders: 0, referredCustomers: 0, voucherBalance: 0, paidOrders: 0
             });
             alert(`Customer terdaftar! Kode afiliasi: ${code}\nCustomer tinggal masuk dengan nomor WhatsApp-nya.`);
         }
